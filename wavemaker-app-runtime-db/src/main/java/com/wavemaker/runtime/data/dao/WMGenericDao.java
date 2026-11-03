@@ -31,7 +31,11 @@ public interface WMGenericDao<E, I> {
 
     E create(E entity);
 
-    void update(E entity);
+    /**
+     * Updates the row of the entity. Returns the managed copy of the entity, which is the one to use from here on, as
+     * the passed entity stays detached.
+     */
+    E update(E entity);
 
     void delete(E entity);
 

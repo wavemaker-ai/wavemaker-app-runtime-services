@@ -33,7 +33,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.orm.jpa.JpaObjectRetrievalFailureException;
+import org.springframework.orm.ObjectRetrievalFailureException;
 
 import com.wavemaker.commons.WMRuntimeException;
 import com.wavemaker.runtime.commons.file.manager.ExportedFileManager;
@@ -616,28 +616,36 @@ class WMGenericDaoImplIntegrationTest extends AbstractHibernateIntegrationTest {
     }
 
     @Test
-    void refreshAfterUpdateOfADetachedEntityLoadsTheStoredValuesIntoThatEntity() {
-        // The generated service update is dao.update(entity) then dao.refresh(entity) on the same detached instance.
+    void refreshAfterUpdateLoadsTheStoredValuesIntoTheReturnedEntity() {
+        // The generated service update is employee = dao.update(employee) then dao.refresh(employee).
         Long id = dao.create(employee("Bob", new BigDecimal("40000"), true)).getId();
         flushAndClear();
         Employee detached = employee("Bobby", new BigDecimal("45000"), true);
         detached.setId(id);
 
-        dao.update(detached);
+        Employee updated = dao.update(detached);
         // a value which only the database has, as a default or a trigger would give it
         hibernateTemplate.bulkUpdate("update Employee set salary = 99 where id = " + id);
-        dao.refresh(detached);
+        dao.refresh(updated);
 
-        assertEquals("Bobby", detached.getName());
-        assertEquals(0, new BigDecimal("99").compareTo(detached.getSalary()), "the stored salary was loaded into the entity");
+        assertEquals("Bobby", updated.getName());
+        assertEquals(0, new BigDecimal("99").compareTo(updated.getSalary()), "the stored salary was loaded into the entity");
     }
 
     @Test
-    void refreshOfAnEntityWithNoRowThrowsAnObjectRetrievalFailure() {
+    void refreshOfADetachedEntityIsRejected() {
         Employee ghost = employee("Ghost", BigDecimal.TEN, true);
         ghost.setId(999999L);
 
-        assertThrows(JpaObjectRetrievalFailureException.class, () -> dao.refresh(ghost));
+        assertThrows(IllegalArgumentException.class, () -> dao.refresh(ghost));
+    }
+
+    @Test
+    void refreshOfAnEntityWhoseRowWasDeletedThrowsAnObjectRetrievalFailure() {
+        Employee employee = dao.create(employee("Ghost", BigDecimal.TEN, true));
+        hibernateTemplate.bulkUpdate("delete from Employee where id = " + employee.getId());
+
+        assertThrows(ObjectRetrievalFailureException.class, () -> dao.refresh(employee));
     }
 
     @Test

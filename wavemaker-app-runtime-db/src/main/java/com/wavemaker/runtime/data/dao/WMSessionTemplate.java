@@ -19,14 +19,12 @@ import java.util.function.Function;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
-import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PersistenceException;
 
 import org.hibernate.Hibernate;
 import org.hibernate.Session;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
-import org.hibernate.persister.entity.EntityPersister;
 import org.springframework.dao.DataAccessException;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.orm.jpa.vendor.HibernateJpaDialect;
@@ -82,16 +80,17 @@ public class WMSessionTemplate {
     }
 
     /**
-     * Updates the row of the entity. An entity which has no row fails with an {@link OptimisticLockException}, as the
-     * update of Hibernate 5 did, where merge would insert it.
+     * Updates the row of the entity and returns the managed copy the state was merged into, which is the one to use
+     * from here on, as the passed entity stays detached. An entity which has no row fails with an
+     * {@link OptimisticLockException}, as the update of Hibernate 5 did, where merge would insert it.
      */
-    public void update(Object entity) {
-        run(session -> {
+    public <T> T update(T entity) {
+        return execute(session -> {
             Object id = session.getEntityManagerFactory().getPersistenceUnitUtil().getIdentifier(entity);
             if (id == null || session.find(Hibernate.getClass(entity), id) == null) {
                 throw new OptimisticLockException("The entity " + entity.getClass().getName() + " with id " + id + " has no row to update");
             }
-            session.merge(entity);
+            return session.merge(entity);
         });
     }
 
@@ -100,27 +99,11 @@ public class WMSessionTemplate {
     }
 
     /**
-     * Reloads the entity from the database. An entity which is not in the session, like the one passed to
-     * {@link #update(Object)}, which merges a managed copy of it, is not refreshed itself: Hibernate 7 rejects that. The
-     * managed copy is refreshed and its state is copied onto the entity, so the entity gets the stored values, as the
-     * refresh of an entity attached by the update of Hibernate 5 did.
+     * Reloads the entity from the database. The entity has to be in the session, like the one {@link #update(Object)}
+     * returns, as Hibernate 7 rejects the refresh of a detached entity.
      */
     public void refresh(Object entity) {
-        run(session -> {
-            if (session.contains(entity)) {
-                session.refresh(entity);
-                return;
-            }
-            Class<?> entityClass = Hibernate.getClass(entity);
-            Object id = session.getEntityManagerFactory().getPersistenceUnitUtil().getIdentifier(entity);
-            Object managed = id == null ? null : session.find(entityClass, id);
-            if (managed == null) {
-                throw new EntityNotFoundException("The entity " + entityClass.getName() + " with id " + id + " has no row to refresh");
-            }
-            session.refresh(managed);
-            EntityPersister persister = getSessionFactory().getMappingMetamodel().getEntityDescriptor(entityClass);
-            persister.setValues(entity, persister.getValues(managed));
-        });
+        run(session -> session.refresh(entity));
     }
 
     public void evict(Object entity) {

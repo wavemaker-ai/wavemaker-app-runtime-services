@@ -107,9 +107,10 @@ public class WMGenericDaoImpl<E extends Serializable, I extends Serializable> im
     }
 
     @Override
-    public void update(E entity) {
-        getTemplate().update(entity);
+    public E update(E entity) {
+        E updated = getTemplate().update(entity);
         getTemplate().flush();
+        return updated;
     }
 
     @Override

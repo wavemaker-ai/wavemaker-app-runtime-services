@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import com.wavemaker.runtime.data.exception.EntityNotFoundException;
 import com.wavemaker.runtime.data.support.AbstractHibernateIntegrationTest;
@@ -24,6 +25,7 @@ import com.wavemaker.runtime.data.support.entity.Task;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -98,9 +100,9 @@ class WMGenericDaoImplProjectTaskIntegrationTest extends AbstractHibernateIntegr
     }
 
     @Test
-    void updateThenRefreshOfADetachedProjectLoadsTheStoredTasksIntoIt() {
-        // The generated service update: dao.update(project) then dao.refresh(project) on the same detached instance,
-        // here with the cascaded tasks collection: one task edited, one task added, one task left out (orphan removal).
+    void updateReturnsTheManagedProjectAndRefreshLoadsTheStoredTasksIntoIt() {
+        // The generated service update: project = dao.update(project) then dao.refresh(project), here with the cascaded
+        // tasks collection: one task edited, one task added, one task left out (orphan removal).
         Project saved = projectDao.create(project("Apollo"));
         Task design = taskDao.create(task(saved, "Design", false));
         Task build = taskDao.create(task(saved, "Build", false));
@@ -113,16 +115,47 @@ class WMGenericDaoImplProjectTaskIntegrationTest extends AbstractHibernateIntegr
         detached.getTasks().add(editedDesign);
         detached.getTasks().add(task(detached, "Ship", false));
 
-        projectDao.update(detached);
-        projectDao.refresh(detached);
+        Project updated = projectDao.update(detached);
+        projectDao.refresh(updated);
 
-        assertEquals("Apollo 2", detached.getName());
+        assertNotSame(detached, updated, "the passed project stays detached, the returned one is the managed copy");
+        assertEquals("Apollo 2", updated.getName());
         assertEquals(Set.of("Design (edited)", "Ship"),
-            detached.getTasks().stream().map(Task::getTitle).collect(Collectors.toSet()));
-        detached.getTasks().forEach(task -> assertNotNull(task.getId(), "every task has its stored id"));
+            updated.getTasks().stream().map(Task::getTitle).collect(Collectors.toSet()));
+        updated.getTasks().forEach(task -> assertNotNull(task.getId(), "every task has its stored id"));
 
         flushAndClear();
         assertEquals(2, taskDao.count(), "the omitted task was removed and the new one stored");
         assertThrows(EntityNotFoundException.class, () -> taskDao.findById(build.getId()));
+    }
+
+    @Test
+    void refreshOfTheDetachedProjectPassedToUpdateIsRejected() {
+        Project saved = projectDao.create(project("Apollo"));
+        flushAndClear();
+        Project detached = project("Apollo 2");
+        detached.setId(saved.getId());
+        projectDao.update(detached);
+
+        assertThrows(IllegalArgumentException.class, () -> projectDao.refresh(detached));
+    }
+
+    @Test
+    void updateWithATaskThatHasAnIdButNoRowThrows() {
+        // Hibernate 5 updated the child of the cascade by its id and failed when the row was gone. A merge must not
+        // insert the task as a new row under another id instead.
+        Project saved = projectDao.create(project("Apollo"));
+        taskDao.create(task(saved, "Design", false));
+        flushAndClear();
+
+        Project detached = project("Apollo");
+        detached.setId(saved.getId());
+        Task missing = task(detached, "Gone", false);
+        missing.setId(987654L);
+        detached.getTasks().add(missing);
+
+        assertThrows(ObjectOptimisticLockingFailureException.class, () -> projectDao.update(detached));
+        flushAndClear();
+        assertEquals(1, taskDao.count(), "no row is inserted for the task without a row");
     }
 }
