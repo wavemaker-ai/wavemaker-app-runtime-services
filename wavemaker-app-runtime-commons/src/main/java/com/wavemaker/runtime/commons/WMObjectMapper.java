@@ -26,6 +26,7 @@ import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.Iterator;
+import java.util.List;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
 
@@ -73,6 +74,7 @@ public class WMObjectMapper extends JsonMapper {
     private static final Jackson2AccessorNamingStrategy.Provider ACCESSOR_NAMING = new Jackson2AccessorNamingStrategy.Provider();
     private static final WMObjectMapper INSTANCE = new WMObjectMapper();
     private static final WMPropertyNamingStrategy PROPERTY_NAMING_STRATEGY = new WMPropertyNamingStrategy();
+    private static final List<String> OPTIONAL_MODULE_PACKAGES = List.of("tools/jackson/datatype/hibernate", "org/hibernate/");
 
     private volatile ObjectMapper readMapper;
     private volatile ObjectMapper writeMapper;
@@ -323,8 +325,12 @@ public class WMObjectMapper extends JsonMapper {
             .accessorNaming(ACCESSOR_NAMING)
             .propertyNamingStrategy(PROPERTY_NAMING_STRATEGY);
 
-        Iterator<WMObjectMapperModuleProvider> providers = ServiceLoader
-            .load(WMObjectMapperModuleProvider.class, WMObjectMapper.class.getClassLoader()).iterator();
+        addProviderModules(builder, ServiceLoader.load(WMObjectMapperModuleProvider.class, WMObjectMapper.class.getClassLoader()).iterator());
+
+        return builder.build();
+    }
+
+    static void addProviderModules(JsonMapper.Builder builder, Iterator<WMObjectMapperModuleProvider> providers) {
         String lastError = null;
         while (true) {
             try {
@@ -333,15 +339,28 @@ public class WMObjectMapper extends JsonMapper {
                 }
                 builder.addModule(providers.next().getModule());
             } catch (ServiceConfigurationError | LinkageError e) {
+                String missingClass = getMissingOptionalClass(e);
+                if (missingClass == null) {
+                    throw e;
+                }
                 if (e.toString().equals(lastError)) {
                     break;
                 }
                 lastError = e.toString();
-                logger.warn("Skipping a Jackson module as its library is not available: {}", lastError);
+                logger.warn("Skipping a Jackson module as its library is not available: {}", missingClass);
             }
         }
+    }
 
-        return builder.build();
+    private static String getMissingOptionalClass(Throwable e) {
+        Throwable cause = e instanceof ServiceConfigurationError && e.getCause() != null ? e.getCause() : e;
+        if (cause instanceof NoClassDefFoundError && cause.getMessage() != null) {
+            String missingClass = cause.getMessage().replace('.', '/');
+            if (OPTIONAL_MODULE_PACKAGES.stream().anyMatch(missingClass::startsWith)) {
+                return missingClass;
+            }
+        }
+        return null;
     }
 
     private static class WMPropertyNamingStrategy extends PropertyNamingStrategy {

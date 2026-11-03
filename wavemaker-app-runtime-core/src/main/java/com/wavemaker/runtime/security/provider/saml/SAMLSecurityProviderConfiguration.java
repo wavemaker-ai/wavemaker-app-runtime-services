@@ -88,6 +88,10 @@ import com.wavemaker.runtime.security.utils.SecurityPropertyUtils;
 @Conditional({SecurityEnabledCondition.class, SAMLSecurityProviderCondition.class})
 public class SAMLSecurityProviderConfiguration implements WMSecurityConfiguration {
 
+    static {
+        OpenSamlInitializer.initialize();
+    }
+
     @Autowired
     private Environment environment;
 

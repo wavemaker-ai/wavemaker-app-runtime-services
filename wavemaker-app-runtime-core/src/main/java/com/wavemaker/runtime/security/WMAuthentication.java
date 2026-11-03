@@ -23,6 +23,7 @@ import java.util.Set;
 
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.FactorGrantedAuthority;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.wavemaker.commons.util.EncodeUtils;
@@ -112,7 +113,9 @@ public class WMAuthentication extends AbstractMutableAuthoritiesAuthenticationTo
         Collection<? extends GrantedAuthority> authorities) {
         Set<SimpleGrantedAuthority> mapped = new HashSet<>(authorities.size());
         for (GrantedAuthority authority : authorities) {
-            mapped.add(mapAuthority(authority.getAuthority()));
+            if (!(authority instanceof FactorGrantedAuthority)) {
+                mapped.add(mapAuthority(authority.getAuthority()));
+            }
         }
         return mapped;
     }

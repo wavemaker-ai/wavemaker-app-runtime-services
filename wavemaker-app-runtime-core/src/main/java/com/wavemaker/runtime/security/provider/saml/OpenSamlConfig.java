@@ -55,7 +55,11 @@ import com.wavemaker.runtime.security.provider.saml.util.SamlUtils;
 
 @Configuration
 @Conditional({SecurityEnabledCondition.class, SAMLSecurityProviderCondition.class})
-public class OpenSaml4Config {
+public class OpenSamlConfig {
+
+    static {
+        OpenSamlInitializer.initialize();
+    }
 
     @Value("${security.providers.saml.roleMappingEnabled:false}")
     private boolean roleMappingEnabled;
@@ -107,13 +111,15 @@ public class OpenSaml4Config {
     }
 
     private Converter<OpenSaml5AuthenticationProvider.ResponseToken, ? extends AbstractAuthenticationToken> customAuthenticationConverter() {
+        OpenSaml5AuthenticationProvider.ResponseAuthenticationConverter responseAuthenticationConverter =
+            new OpenSaml5AuthenticationProvider.ResponseAuthenticationConverter();
         return responseToken -> {
-            Saml2Authentication saml2Authentication = OpenSaml5AuthenticationProvider.createDefaultResponseAuthenticationConverter().convert(responseToken);
+            Saml2Authentication saml2Authentication = responseAuthenticationConverter.convert(responseToken);
             Object principal = saml2Authentication.getPrincipal();
             if (principal instanceof Saml2AuthenticatedPrincipal saml2Principal) {
                 List<GrantedAuthority> grantedAuthorities = resolveGrantedAuthorities(saml2Principal);
                 DefaultSaml2AuthenticatedPrincipal newSaml2Principal = new DefaultSaml2AuthenticatedPrincipal(saml2Principal.getName(), saml2Principal.getAttributes());
-                newSaml2Principal.setRelyingPartyRegistrationId(saml2Principal.getRelyingPartyRegistrationId());
+                newSaml2Principal.setRelyingPartyRegistrationId(responseToken.getToken().getRelyingPartyRegistration().getRegistrationId());
                 return new Saml2Authentication(newSaml2Principal,
                     saml2Authentication.getSaml2Response(),
                     grantedAuthorities);
