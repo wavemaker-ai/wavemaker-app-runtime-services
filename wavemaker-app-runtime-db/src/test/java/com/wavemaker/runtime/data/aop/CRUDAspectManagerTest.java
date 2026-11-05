@@ -170,6 +170,31 @@ class CRUDAspectManagerTest {
     }
 
     @Test
+    void findAllListenersThatRewriteTheQueryAndMaskRowsLeaveThePaginationMetadataUnchanged() {
+        // The spec's "aop-find-all-handler": a handler may change the query and inspect or change the rows, but the
+        // caller still gets the page number, size and total the service returned.
+        GeneratedEmployeeService service = proxy(event -> {
+            if (event instanceof EntityPreFetchListEvent<?> pre) {
+                pre.getFetchQuery().setQuery("active = true");
+            } else if (event instanceof EntityPostFetchListEvent<?> post) {
+                post.getResults().forEach(row -> ((Employee) row).setSalary(null));
+            }
+        }, new FindAllMethodInvocationHandler());
+        service.create(employee("Alice"));
+        service.create(employee("Bob"));
+        service.create(employee("Carol"));
+
+        Page<Employee> page = service.findAll("name = 'Alice'", PageRequest.of(0, 5));
+
+        assertEquals("active = true", service.getLastQuery());
+        assertEquals(0, page.getNumber());
+        assertEquals(5, page.getSize());
+        assertEquals(3, page.getTotalElements());
+        assertEquals(1, page.getTotalPages());
+        assertEquals(3, page.getNumberOfElements());
+    }
+
+    @Test
     void findAllWithQueryFiltersPublishesNothing() {
         // FindAllMethodInvocationHandler only matches a findAll whose first parameter is the query string.
         GeneratedEmployeeService service = proxy(publisher, new FindAllMethodInvocationHandler());

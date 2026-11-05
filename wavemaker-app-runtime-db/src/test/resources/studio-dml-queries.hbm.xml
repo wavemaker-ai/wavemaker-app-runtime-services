@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Insert, update and delete queries in the shape Studio generates them into <serviceId>-queries.hbm.xml
+    (wavemaker-studio-app-db-impl, templates/data/query_procedures/queries/queries.hbm.ftl): native SQL as
+    <sql-query>, HQL as <query>, the query text in CDATA, and one <query-param> per parameter carrying its
+    JavaType class name. A SERVER variable parameter is renamed to SERVER__<variableName>__<parameterName>.
+    Loaded by AbstractHibernateIntegrationTest; exercised by WMQueryExecutorImplStudioDmlQueriesIntegrationTest.
+-->
+<!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN"
+        "http://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
+<hibernate-mapping>
+    <sql-query name="studioInsertEmployee">
+        <![CDATA[
+        insert into Employee (id, name, salary, hireDate, active) values (:id, :name, :salary, :hireDate, :active)
+        ]]>
+        <query-param name="id" type="java.lang.Long"/>
+        <query-param name="name" type="java.lang.String"/>
+        <query-param name="salary" type="java.math.BigDecimal"/>
+        <query-param name="hireDate" type="java.sql.Date"/>
+        <query-param name="active" type="java.lang.Boolean"/>
+    </sql-query>
+
+    <sql-query name="studioInsertEmployeeForCurrentUser">
+        <![CDATA[
+        insert into Employee (id, name, active) values (:id, :SERVER__user_name__name, :active)
+        ]]>
+        <query-param name="id" type="java.lang.Long"/>
+        <query-param name="SERVER__user_name__name" type="java.lang.String"/>
+        <query-param name="active" type="java.lang.Boolean"/>
+    </sql-query>
+
+    <!-- The date, date_time and timestamp SERVER variables, each declared with the JavaType class Studio uses. -->
+    <sql-query name="studioInsertTypedRecordWithServerDateTimes">
+        <![CDATA[
+        insert into TypedRecord (id, version, day, moment, stamp)
+        values (:id, 0, :SERVER__date__day, :SERVER__date_time__moment, :SERVER__timestamp__stamp)
+        ]]>
+        <query-param name="id" type="java.lang.Long"/>
+        <query-param name="SERVER__date__day" type="java.sql.Date"/>
+        <query-param name="SERVER__date_time__moment" type="java.time.LocalDateTime"/>
+        <query-param name="SERVER__timestamp__stamp" type="java.sql.Timestamp"/>
+    </sql-query>
+
+    <sql-query name="studioUpdateSalaryByName">
+        <![CDATA[
+        update Employee set salary = :salary where name = :name
+        ]]>
+        <query-param name="salary" type="java.math.BigDecimal"/>
+        <query-param name="name" type="java.lang.String"/>
+    </sql-query>
+
+    <sql-query name="studioDeleteByActive">
+        <![CDATA[
+        delete from Employee where active = :active
+        ]]>
+        <query-param name="active" type="java.lang.Boolean"/>
+    </sql-query>
+
+    <query name="studioHqlUpdateActiveByName">
+        <![CDATA[
+        update Employee e set e.active = :active where e.name = :name
+        ]]>
+        <query-param name="active" type="java.lang.Boolean"/>
+        <query-param name="name" type="java.lang.String"/>
+    </query>
+
+    <query name="studioHqlDeleteHiredBefore">
+        <![CDATA[
+        delete from Employee e where e.hireDate < :hireDate
+        ]]>
+        <query-param name="hireDate" type="java.time.LocalDate"/>
+    </query>
+</hibernate-mapping>

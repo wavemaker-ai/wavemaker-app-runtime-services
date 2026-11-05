@@ -8,6 +8,8 @@
 package com.wavemaker.runtime.data.dao.validators;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -53,6 +55,24 @@ class SortValidatorTest {
     @Test
     void unknownSortFieldThrowsInvalidInputException() {
         Pageable pageable = PageRequest.of(0, 10, Sort.by("notAField"));
+
+        assertThrows(InvalidInputException.class, () -> validator.validate(pageable, Employee.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"select", "delete", "name; drop table Employee", "name desc, (select 1)", "1=1",
+        "name)--", "department.name or 1=1"})
+    void anSqlKeywordOrInjectionStringAsTheSortFieldIsRejected(String sortField) {
+        // The spec's "sort-invalid-property-rejected": anything that is not a mapped property path is rejected,
+        // so none of these can reach the generated ORDER BY.
+        Pageable pageable = PageRequest.of(0, 10, Sort.by(sortField));
+
+        assertThrows(InvalidInputException.class, () -> validator.validate(pageable, Employee.class));
+    }
+
+    @Test
+    void anInvalidFieldAfterAValidOneIsStillRejected() {
+        Pageable pageable = PageRequest.of(0, 10, Sort.by("name").and(Sort.by("name; drop table Employee")));
 
         assertThrows(InvalidInputException.class, () -> validator.validate(pageable, Employee.class));
     }

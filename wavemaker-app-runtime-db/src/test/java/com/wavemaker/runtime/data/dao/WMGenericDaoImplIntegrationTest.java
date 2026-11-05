@@ -35,6 +35,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.orm.jpa.JpaObjectRetrievalFailureException;
 
+import com.wavemaker.commons.InvalidInputException;
 import com.wavemaker.commons.WMRuntimeException;
 import com.wavemaker.runtime.commons.file.manager.ExportedFileManager;
 import com.wavemaker.runtime.commons.file.model.Downloadable;
@@ -370,6 +371,17 @@ class WMGenericDaoImplIntegrationTest extends AbstractHibernateIntegrationTest {
 
         List<String> namesInOrder = page.getContent().stream().map(Employee::getName).toList();
         assertEquals(List.of("Alice", "Charlie", "Bob"), namesInOrder);
+    }
+
+    @Test
+    void listAndSearchByQueryRejectAnInjectionStringAsTheSortFieldBeforeRunningAnyQuery() {
+        // The spec's "sort-invalid-property-rejected": the sort is validated before the query is built.
+        dao.create(employee("Alice", BigDecimal.ONE, true));
+        Pageable injected = PageRequest.of(0, 10, Sort.by("name; delete from Employee"));
+
+        assertThrows(InvalidInputException.class, () -> dao.list(injected));
+        assertThrows(InvalidInputException.class, () -> dao.searchByQuery("active = true", injected));
+        assertEquals(1, dao.count());
     }
 
     @Test

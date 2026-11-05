@@ -7,14 +7,18 @@
  ******************************************************************************/
 package com.wavemaker.runtime.data.converters;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.sql.Blob;
 
 import org.hibernate.engine.jdbc.proxy.BlobProxy;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Covers use-case-spec scenario "conv-blob-to-bytes". A real {@code java.sql.Blob} can be built in-memory via
@@ -57,5 +61,42 @@ class BlobTypeConverterTest {
         byte[] original = {1, 2, 3, 4, 5};
 
         assertArrayEquals(original, (byte[]) converter.fromDbValue(BlobProxy.generateProxy(original)));
+    }
+
+    @Disabled("Hibernate 7 regression: BlobJavaType reads the Blob with readAllBytes() and no longer closes its stream")
+    @Test
+    void fromDbValueClosesTheBlobsStreamAfterReadingIt() {
+        // The spec's "conv-blob-to-bytes": the Blob's stream is closed once its bytes are read.
+        CloseTrackingStream stream = new CloseTrackingStream(new byte[]{1, 2, 3});
+
+        converter.fromDbValue(BlobProxy.generateProxy(stream, 3));
+
+        assertTrue(stream.closed);
+    }
+
+    @Disabled("Hibernate 7 regression: BlobJavaType reads the Blob with readAllBytes() and no longer closes its stream")
+    @Test
+    void toDbValueClosesTheBlobsStreamAfterReadingIt() {
+        CloseTrackingStream stream = new CloseTrackingStream(new byte[]{1, 2, 3});
+
+        converter.toDbValue(BlobProxy.generateProxy(stream, 3), byte[].class);
+
+        assertTrue(stream.closed);
+    }
+
+    /** The stream behind a Blob, recording whether it has been closed. */
+    private static class CloseTrackingStream extends ByteArrayInputStream {
+
+        private boolean closed;
+
+        CloseTrackingStream(byte[] bytes) {
+            super(bytes);
+        }
+
+        @Override
+        public void close() throws IOException {
+            closed = true;
+            super.close();
+        }
     }
 }

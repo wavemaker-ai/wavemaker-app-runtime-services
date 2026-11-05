@@ -143,6 +143,22 @@ class DataExporterIntegrationTest extends AbstractHibernateIntegrationTest {
     }
 
     @Test
+    void aNullValueIsWrittenAsAnEmptyCsvField() throws IOException {
+        // The spec's "export-hql-to-csv": nulls are written as empty, not as "null".
+        Employee employee = new Employee();
+        employee.setName("Alice");
+        employee.setActive(true);
+        currentSession().persist(employee);
+        currentSession().flush();
+
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        DataExporter.export(extractorOver("from Employee e"), optionsWithFields(ExportType.CSV, "salary", "name"),
+            Employee.class, outputStream);
+
+        assertEquals(List.of("Salary,Name", ",Alice"), csvLines(outputStream));
+    }
+
+    @Test
     void exportOfManyRowsWritesEveryRow() throws IOException {
         // Rows are read one at a time from a ScrollableResults cursor and written to a streaming (SXSSF) workbook,
         // which keeps only a window of rows in memory, so an Excel export streams. A CSV export does not: the

@@ -9,7 +9,9 @@ package com.wavemaker.runtime.data.dao.query;
 
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +31,7 @@ import com.wavemaker.runtime.data.model.queries.QueryType;
 import com.wavemaker.runtime.data.model.queries.RuntimeQuery;
 import com.wavemaker.runtime.data.support.AbstractHibernateIntegrationTest;
 import com.wavemaker.runtime.data.support.entity.Employee;
+import com.wavemaker.runtime.data.support.entity.TypedRecord;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -452,6 +455,78 @@ class WMQueryExecutorImplNativeSqlIntegrationTest extends AbstractHibernateInteg
 
         assertEquals(2, page.getTotalElements());
         assertEquals("Alice", valueOf(page.getContent().get(0), "name"));
+    }
+
+    // The spec's "hql-date-param-type-binding", on the native path: Date and LocalDate values, and the other
+    // temporal parameter types, bind to their columns without a type mapping error.
+
+    @Test
+    void aLocalDateParameterValueIsBound() {
+        saveTypedParameterFixture();
+
+        Page<Object> page = runWithParameter("hireDate = :hireDate",
+            new QueryParameter("hireDate", JavaType.DATE, false, LocalDate.of(2020, 1, 15)));
+
+        assertEquals(2, page.getTotalElements());
+        assertEquals("Alice", valueOf(page.getContent().get(0), "name"));
+    }
+
+    @Test
+    void aJavaSqlDateParameterValueIsBound() {
+        saveTypedParameterFixture();
+
+        Page<Object> page = runWithParameter("hireDate = :hireDate",
+            new QueryParameter("hireDate", JavaType.DATE, false, java.sql.Date.valueOf(LocalDate.of(2020, 1, 15))));
+
+        assertEquals(2, page.getTotalElements());
+        assertEquals("Alice", valueOf(page.getContent().get(0), "name"));
+    }
+
+    @Test
+    void aDateTimeParameterGivenAsAStringIsBoundToALocalDateTimeColumn() {
+        saveTypedRecordFixture();
+
+        Page<Object> page = runOnTypedRecords("moment = :moment",
+            new QueryParameter("moment", JavaType.DATETIME, false, "2024-03-15T10:30:00"));
+
+        assertEquals(1, page.getTotalElements());
+        assertEquals("first", valueOf(page.getContent().get(0), "text"));
+    }
+
+    @Test
+    void aTimestampParameterGivenAsEpochMillisIsBoundToATimestampColumn() {
+        saveTypedRecordFixture();
+
+        Page<Object> page = runOnTypedRecords("stamp = :stamp",
+            new QueryParameter("stamp", JavaType.TIMESTAMP, false, String.valueOf(SECOND_STAMP)));
+
+        assertEquals(1, page.getTotalElements());
+        assertEquals("second", valueOf(page.getContent().get(0), "text"));
+    }
+
+    private static final long FIRST_STAMP = 1_710_000_000_000L;
+
+    private static final long SECOND_STAMP = 1_720_000_000_000L;
+
+    /** Saves "first" (2024-03-15T10:30, FIRST_STAMP) and "second" (2024-03-16T08:00, SECOND_STAMP). */
+    private void saveTypedRecordFixture() {
+        newTypedRecord("first", LocalDateTime.of(2024, 3, 15, 10, 30), FIRST_STAMP);
+        newTypedRecord("second", LocalDateTime.of(2024, 3, 16, 8, 0), SECOND_STAMP);
+        flushAndClear();
+    }
+
+    private void newTypedRecord(String text, LocalDateTime moment, long stamp) {
+        TypedRecord typedRecord = new TypedRecord();
+        typedRecord.setText(text);
+        typedRecord.setMoment(moment);
+        typedRecord.setStamp(new Timestamp(stamp));
+        hibernateTemplate.save(typedRecord);
+    }
+
+    private Page<Object> runOnTypedRecords(String where, QueryParameter parameter) {
+        String query = "select text as \"text\" from TypedRecord where " + where + " order by id";
+        return executor.executeRuntimeQuery(
+            new RuntimeQuery(query, true, QueryType.SELECT, List.of(parameter)), PageRequest.of(0, 10));
     }
 
     @Test
