@@ -184,6 +184,12 @@ public class DataServiceBeansRegistrar implements BeanDefinitionRegistryPostProc
         // Hibernate cannot read it from the metadata, which is not accessed, and the data export scrolls the results.
         properties.setProperty("hibernate.jdbc.use_scrollable_resultset", "true");
         properties.setProperty("hibernate.schema_update.unique_constraint_strategy", "skip");
+        // An entity written by hand with @GeneratedValue and no strategy (AUTO), or SEQUENCE with no generator name, took its ids from
+        // the one sequence hibernate_sequence in Hibernate 5. Hibernate 7 would read them from a sequence of its own per table,
+        // <table>_SEQ, which a database created before the upgrade does not have, so the insert would fail. "legacy" keeps the
+        // naming of Hibernate 5, so hibernate_sequence is still used. "single" is not used, as it fails when an entity has a
+        // @SequenceGenerator with a name and no sequenceName, which Hibernate 5 gave a sequence named after the generator.
+        properties.setProperty("hibernate.id.db_structure_naming_strategy", "legacy");
 
         registerIfAbsent(registry, serviceId + "HibernateProperties",
             BeanDefinitionBuilder.genericBeanDefinition(HibernatePropertiesFactoryBean.class)

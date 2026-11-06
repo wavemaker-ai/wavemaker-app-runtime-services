@@ -1,7 +1,14 @@
 package com.wavemaker.runtime.data;
 
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +25,9 @@ import com.wavemaker.runtime.data.dao.WMSessionTemplate;
 import com.wavemaker.runtime.data.dao.query.types.wmql.WMQLDefaultTypeHelper;
 import com.wavemaker.runtime.data.dao.query.types.wmql.WMQLSqlServerTypeHelper;
 import com.wavemaker.runtime.data.dao.query.types.wmql.WMQLTypeHelper;
+import com.wavemaker.runtime.data.regsvc.AutoWidget;
+import com.wavemaker.runtime.data.regsvc.SequenceWidget;
+import com.wavemaker.runtime.data.regsvc.StudioSequenceWidget;
 import com.wavemaker.runtime.data.regsvc.Widget;
 import com.wavemaker.runtime.data.regsvc.service.WidgetService;
 
@@ -80,6 +90,72 @@ public class DataServiceBeansRegistrarTest {
     public void usesTheSqlServerTypeHelperForSqlServer() {
         start(Map.of("db.svc1.dbType", "SQLServer"));
         assertTrue(context.getBean("svc1WMQLTypeHelper", WMQLTypeHelper.class) instanceof WMQLSqlServerTypeHelper);
+    }
+
+    @Test
+    public void anAutoAndASequenceEntityShareTheHibernateSequenceOfHibernate5() throws Exception {
+        start(Map.of());
+        List<String> sequences = sequenceNames();
+        assertTrue(sequences.contains("HIBERNATE_SEQUENCE"), "sequences: " + sequences);
+        assertFalse(sequences.stream().anyMatch(name -> name.equalsIgnoreCase("AutoWidget_SEQ")), "sequences: " + sequences);
+        assertFalse(sequences.stream().anyMatch(name -> name.equalsIgnoreCase("SequenceWidget_SEQ")), "sequences: " + sequences);
+
+        WMSessionTemplate template = context.getBean("svc1Template", WMSessionTemplate.class);
+        AutoWidget auto = new AutoWidget();
+        auto.setName("a");
+        template.save(auto);
+        SequenceWidget sequence = new SequenceWidget();
+        sequence.setName("s");
+        template.save(sequence);
+        assertNotNull(auto.getId());
+        assertNotNull(sequence.getId());
+        assertEquals(1, Math.abs(sequence.getId() - auto.getId()), "one counter serves both entities");
+    }
+
+    @Test
+    public void anEntityAsStudioGeneratesItKeepsItsOwnNamedSequence() throws Exception {
+        start(Map.of());
+        List<String> sequences = sequenceNames();
+        assertTrue(sequences.contains("STUDIO_WIDGET_SEQ"), "sequences: " + sequences);
+        assertEquals("1", sequenceStep("STUDIO_WIDGET_SEQ"), "the allocation size of 1 is the step of the sequence");
+
+        WMSessionTemplate template = context.getBean("svc1Template", WMSessionTemplate.class);
+        StudioSequenceWidget first = new StudioSequenceWidget();
+        first.setName("a");
+        template.save(first);
+        StudioSequenceWidget second = new StudioSequenceWidget();
+        second.setName("b");
+        template.save(second);
+        assertEquals(1L, first.getId());
+        assertEquals(2L, second.getId());
+
+        // the handwritten entities of the other sequence do not take its numbers
+        AutoWidget auto = new AutoWidget();
+        auto.setName("c");
+        template.save(auto);
+        assertEquals(1L, auto.getId(), "AUTO counts on hibernate_sequence, on its own");
+    }
+
+    private String sequenceStep(String sequenceName) throws Exception {
+        try (Connection connection = context.getBean("svc1DataSource", DataSource.class).getConnection();
+             Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery(
+                 "select increment from information_schema.sequences where sequence_name = '" + sequenceName + "'")) {
+            assertTrue(rows.next(), "no sequence " + sequenceName);
+            return rows.getString(1);
+        }
+    }
+
+    private List<String> sequenceNames() throws Exception {
+        List<String> names = new ArrayList<>();
+        try (Connection connection = context.getBean("svc1DataSource", DataSource.class).getConnection();
+             Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery("select sequence_name from information_schema.sequences")) {
+            while (rows.next()) {
+                names.add(rows.getString(1));
+            }
+        }
+        return names;
     }
 
     @Test
