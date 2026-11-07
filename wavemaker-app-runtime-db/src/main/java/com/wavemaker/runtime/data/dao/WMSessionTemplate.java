@@ -14,6 +14,7 @@
  ******************************************************************************/
 package com.wavemaker.runtime.data.dao;
 
+import java.util.Collection;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -22,11 +23,15 @@ import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PersistenceException;
+import jakarta.persistence.PersistenceUnitUtil;
 
 import org.hibernate.Hibernate;
 import org.hibernate.Session;
+import org.hibernate.engine.spi.CascadeStyle;
+import org.hibernate.engine.spi.CascadingActions;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.type.Type;
 import org.springframework.dao.DataAccessException;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.orm.jpa.vendor.HibernateJpaDialect;
@@ -91,8 +96,35 @@ public class WMSessionTemplate {
             if (id == null || session.find(Hibernate.getClass(entity), id) == null) {
                 throw new OptimisticLockException("The entity " + entity.getClass().getName() + " with id " + id + " has no row to update");
             }
+            persistNewChildren(session, entity);
             session.merge(entity);
         });
+    }
+
+    /**
+     * The update of Hibernate 5 saved the new children of a cascaded collection as the objects the caller passed, so the
+     * generated service could use them afterwards, like the findRemainingChildren query of its update. Merge persists a
+     * copy of a new child instead and leaves the caller's object unsaved, which Hibernate 7 rejects as a query parameter
+     * (TransientObjectException). Persisting the new children first keeps them the managed instances, and the merge then
+     * returns them as they are.
+     */
+    private void persistNewChildren(Session session, Object entity) {
+        EntityPersister persister = getSessionFactory().getMappingMetamodel().getEntityDescriptor(Hibernate.getClass(entity));
+        Type[] types = persister.getPropertyTypes();
+        CascadeStyle[] cascadeStyles = persister.getPropertyCascadeStyles();
+        Object[] values = persister.getValues(entity);
+        PersistenceUnitUtil persistenceUnitUtil = session.getEntityManagerFactory().getPersistenceUnitUtil();
+        for (int i = 0; i < values.length; i++) {
+            if (!types[i].isCollectionType() || !cascadeStyles[i].doCascade(CascadingActions.MERGE)
+                || !(values[i] instanceof Collection<?> children) || !Hibernate.isInitialized(children)) {
+                continue;
+            }
+            for (Object child : children) {
+                if (child != null && persistenceUnitUtil.getIdentifier(child) == null && !session.contains(child)) {
+                    session.persist(child);
+                }
+            }
+        }
     }
 
     public void delete(Object entity) {

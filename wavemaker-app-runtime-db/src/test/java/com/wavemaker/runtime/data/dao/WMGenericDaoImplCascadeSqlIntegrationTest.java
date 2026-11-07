@@ -13,7 +13,6 @@ import java.util.List;
 import jakarta.persistence.Persistence;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import com.wavemaker.runtime.data.support.AbstractHibernateIntegrationTest;
@@ -184,10 +183,8 @@ class WMGenericDaoImplCascadeSqlIntegrationTest extends AbstractHibernateIntegra
 
     // ---- update (cascade replace) ----
 
-    // WMSessionTemplate.update merges, which persists a copy of the new employee and leaves the service's own object
-    // unsaved, so the generated update's findRemainingChildren(..., employees) throws TransientObjectException on it.
-    // Hibernate 5's update saved that object itself.
-    @Disabled("Hibernate 7 regression: a cascade update with a new child throws TransientObjectException")
+    // WMSessionTemplate.update persists the new employee itself before it merges, as the update of Hibernate 5 saved
+    // it, so the generated update's findRemainingChildren(..., employees) gets managed employees.
     @Test
     void theServiceUpdateInsertsANewEmployeeAndUpdatesAListedOneThroughTheCascade() {
         HrdbCascadeDepartment engineering = createAsTheServiceDoes(engineeringWith(employee("Ann"), employee("Bob")));
