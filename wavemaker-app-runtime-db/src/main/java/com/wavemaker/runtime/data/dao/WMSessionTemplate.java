@@ -33,7 +33,9 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.type.Type;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.orm.jpa.vendor.HibernateJpaDialect;
 
 /**
@@ -82,7 +84,19 @@ public class WMSessionTemplate {
         });
     }
 
+    /**
+     * The HibernateTemplate of Spring 5 refused a write on the new session it opened without a transaction, and in a read-only transaction. Outside a
+     * transaction the session here is closed without a flush, so the write would be lost without a trace.
+     */
+    private void checkTransaction() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive() || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw new InvalidDataAccessApiUsageException(
+                "Write operations are not allowed without a read-write transaction: call it in a @Transactional method of the transaction manager of the data service");
+        }
+    }
+
     public void save(Object entity) {
+        checkTransaction();
         run(session -> session.persist(entity));
     }
 
@@ -91,6 +105,7 @@ public class WMSessionTemplate {
      * update of Hibernate 5 did, where merge would insert it.
      */
     public void update(Object entity) {
+        checkTransaction();
         run(session -> {
             Object id = session.getEntityManagerFactory().getPersistenceUnitUtil().getIdentifier(entity);
             if (id == null || session.find(Hibernate.getClass(entity), id) == null) {
@@ -128,6 +143,7 @@ public class WMSessionTemplate {
     }
 
     public void delete(Object entity) {
+        checkTransaction();
         run(session -> session.remove(session.contains(entity) ? entity : session.merge(entity)));
     }
 

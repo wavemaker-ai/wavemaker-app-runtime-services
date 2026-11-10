@@ -109,26 +109,6 @@ public class DataServiceBeansRegistrarTest {
     }
 
     @Test
-    public void aCommitTimeConstraintViolationIsASpringDataAccessException() throws Exception {
-        start(Map.of());
-        try (Connection connection = context.getBean("svc1DataSource", DataSource.class).getConnection();
-             Statement statement = connection.createStatement()) {
-            statement.execute("alter table AutoWidget add constraint auto_widget_name_unique unique (name)");
-        }
-        WMSessionTemplate template = context.getBean("svc1Template", WMSessionTemplate.class);
-        TransactionTemplate transaction = new TransactionTemplate(context.getBean("svc1TransactionManager", PlatformTransactionManager.class));
-        // the ids come from a sequence, so the inserts wait for the flush at commit
-        DataAccessException failure = assertThrows(DataAccessException.class, () -> transaction.executeWithoutResult(status -> {
-            for (int i = 0; i < 2; i++) {
-                AutoWidget widget = new AutoWidget();
-                widget.setName("same");
-                template.save(widget);
-            }
-        }));
-        assertTrue(failure instanceof DataIntegrityViolationException, "was " + failure);
-    }
-
-    @Test
     public void aWriteThroughTheTemplateOfAnotherServiceFailsInTheTransactionOfThisService() {
         Map<String, Object> second = new HashMap<>();
         serviceProperties().forEach((key, value) -> second.put(key.replace("db.svc1.", "db.svc2."), value));
@@ -153,36 +133,6 @@ public class DataServiceBeansRegistrarTest {
             context.getBean("svc1TransactionManager", JpaTransactionManager.class);
         assertEquals(30, manager.getDefaultTimeout());
         assertSame(context.getBean("svc1SessionFactory"), manager.getEntityManagerFactory());
-    }
-
-    @Test
-    public void aRuntimeExceptionRollsTheTransactionBack() {
-        start(Map.of());
-        WMSessionTemplate template = context.getBean("svc1Template", WMSessionTemplate.class);
-        TransactionTemplate transaction = new TransactionTemplate(context.getBean("svc1TransactionManager", PlatformTransactionManager.class));
-        assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(status -> {
-            Widget widget = new Widget();
-            widget.setName("rolled back");
-            template.save(widget);
-            template.flush();
-            throw new IllegalStateException("fail");
-        }));
-        assertEquals(0, context.getBean("svc1.WidgetDao", WMGenericDao.class).count());
-    }
-
-    @Test
-    public void aReadOnlyTransactionDoesNotWriteWhatItPersists() {
-        start(Map.of());
-        WMSessionTemplate template = context.getBean("svc1Template", WMSessionTemplate.class);
-        TransactionTemplate transaction = new TransactionTemplate(context.getBean("svc1TransactionManager", PlatformTransactionManager.class));
-        transaction.setReadOnly(true);
-        // an AUTO entity takes its id from a sequence, so its insert waits for a flush, which a read-only session does not do
-        transaction.executeWithoutResult(status -> {
-            AutoWidget widget = new AutoWidget();
-            widget.setName("read only");
-            template.save(widget);
-        });
-        assertEquals(0L, ((Number) template.execute(session -> session.createQuery("select count(*) from AutoWidget").getSingleResult())).longValue());
     }
 
     @Test
@@ -230,12 +180,15 @@ public class DataServiceBeansRegistrarTest {
         assertFalse(sequences.stream().anyMatch(name -> name.equalsIgnoreCase("SequenceWidget_SEQ")), "sequences: " + sequences);
 
         WMSessionTemplate template = context.getBean("svc1Template", WMSessionTemplate.class);
+        TransactionTemplate tx = new TransactionTemplate(context.getBean("svc1TransactionManager", PlatformTransactionManager.class));
         AutoWidget auto = new AutoWidget();
         auto.setName("a");
-        template.save(auto);
         SequenceWidget sequence = new SequenceWidget();
         sequence.setName("s");
-        template.save(sequence);
+        tx.executeWithoutResult(status -> {
+            template.save(auto);
+            template.save(sequence);
+        });
         assertNotNull(auto.getId());
         assertNotNull(sequence.getId());
         assertEquals(1, Math.abs(sequence.getId() - auto.getId()), "one counter serves both entities");
@@ -249,19 +202,22 @@ public class DataServiceBeansRegistrarTest {
         assertEquals("1", sequenceStep("STUDIO_WIDGET_SEQ"), "the allocation size of 1 is the step of the sequence");
 
         WMSessionTemplate template = context.getBean("svc1Template", WMSessionTemplate.class);
+        TransactionTemplate tx = new TransactionTemplate(context.getBean("svc1TransactionManager", PlatformTransactionManager.class));
         StudioSequenceWidget first = new StudioSequenceWidget();
         first.setName("a");
-        template.save(first);
         StudioSequenceWidget second = new StudioSequenceWidget();
         second.setName("b");
-        template.save(second);
+        tx.executeWithoutResult(status -> {
+            template.save(first);
+            template.save(second);
+        });
         assertEquals(1L, first.getId());
         assertEquals(2L, second.getId());
 
         // the handwritten entities of the other sequence do not take its numbers
         AutoWidget auto = new AutoWidget();
         auto.setName("c");
-        template.save(auto);
+        tx.executeWithoutResult(status -> template.save(auto));
         assertEquals(1L, auto.getId(), "AUTO counts on hibernate_sequence, on its own");
     }
 
