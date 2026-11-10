@@ -35,6 +35,7 @@ import org.hibernate.type.Type;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
+import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.orm.jpa.vendor.HibernateJpaDialect;
 
@@ -89,7 +90,10 @@ public class WMSessionTemplate {
      * transaction the session here is closed without a flush, so the write would be lost without a trace.
      */
     private void checkTransaction() {
-        if (!TransactionSynchronizationManager.isActualTransactionActive() || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+        // the transaction of this template's own factory: JpaTransactionManager binds its holder under the entity manager factory
+        boolean ownTransaction = TransactionSynchronizationManager.getResource(entityManagerFactory) instanceof EntityManagerHolder holder
+            && holder.isSynchronizedWithTransaction();
+        if (!ownTransaction || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
             throw new InvalidDataAccessApiUsageException(
                 "Write operations are not allowed without a read-write transaction: call it in a @Transactional method of the transaction manager of the data service");
         }

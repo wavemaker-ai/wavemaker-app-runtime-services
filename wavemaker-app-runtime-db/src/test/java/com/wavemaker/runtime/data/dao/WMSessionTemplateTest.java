@@ -68,6 +68,29 @@ public class WMSessionTemplateTest {
     }
 
     @Test
+    public void aWriteThroughTheTemplateOfAnotherFactoryIsRefusedInThisTransaction() {
+        LocalContainerEntityManagerFactoryBean other = new LocalContainerEntityManagerFactoryBean();
+        other.setDataSource(new DriverManagerDataSource("jdbc:hsqldb:mem:othertemplate" + System.nanoTime(), "SA", ""));
+        other.setPackagesToScan("com.wavemaker.runtime.data.regsvc");
+        other.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+        Properties properties = new Properties();
+        properties.setProperty("hibernate.dialect", "org.hibernate.dialect.HSQLDialect");
+        properties.setProperty("hibernate.hbm2ddl.auto", "create");
+        other.setJpaProperties(properties);
+        other.afterPropertiesSet();
+        try {
+            WMSessionTemplate otherTemplate = new WMSessionTemplate(other.getObject());
+            Widget widget = new Widget();
+            widget.setName("other");
+            // the transaction is the one of the first factory, so the other template has none: no flush is needed to see it
+            assertThrows(InvalidDataAccessApiUsageException.class,
+                () -> transaction.executeWithoutResult(status -> otherTemplate.save(widget)));
+        } finally {
+            other.destroy();
+        }
+    }
+
+    @Test
     public void aReadWithoutATransactionWorks() {
         assertEquals(0L, count("Widget"));
     }

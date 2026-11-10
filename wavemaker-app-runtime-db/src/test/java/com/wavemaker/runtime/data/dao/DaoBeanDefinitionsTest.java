@@ -14,6 +14,7 @@ import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.data.domain.Page;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -34,6 +35,7 @@ import com.wavemaker.runtime.data.expression.Type;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class DaoBeanDefinitionsTest {
@@ -97,6 +99,17 @@ public class DaoBeanDefinitionsTest {
         assertNotNull(saved.getId());
         assertEquals("p", dao.findById(saved.getId()).getName());
         assertEquals(1, dao.count());
+    }
+
+    @Test
+    public void createAndUpdateWithoutATransactionAreRefused() {
+        WMGenericDao<TestParent, Integer> dao = daoBean("TestParentDao");
+        TestParent saved = tx.execute(status -> dao.create(parent("p")));
+        saved.setName("changed");
+        assertThrows(InvalidDataAccessApiUsageException.class, () -> dao.create(parent("q")));
+        assertThrows(InvalidDataAccessApiUsageException.class, () -> dao.update(saved));
+        assertEquals(1, dao.count());
+        assertEquals("p", dao.findById(saved.getId()).getName());
     }
 
     @Test
