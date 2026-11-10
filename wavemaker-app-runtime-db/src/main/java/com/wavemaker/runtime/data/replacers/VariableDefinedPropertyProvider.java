@@ -24,6 +24,7 @@ import com.google.common.collect.Sets;
 import com.wavemaker.runtime.commons.annotations.WMValueInject;
 import com.wavemaker.runtime.commons.variable.Scope;
 import com.wavemaker.runtime.commons.variable.VariableType;
+import com.wavemaker.runtime.data.util.JavaTypeUtils;
 
 /**
  * @author Ravali Koppaka
@@ -50,7 +51,8 @@ public class VariableDefinedPropertyProvider implements ValueProvider {
 
     @Override
     public Object getValue(ListenerContext context) {
-        return type.getValue(name);
+        final Object value = type.getValue(name);
+        return value == null ? null : JavaTypeUtils.convert(fieldType.getCanonicalName(), value);
     }
 
     @Override

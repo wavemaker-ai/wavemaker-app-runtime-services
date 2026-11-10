@@ -33,7 +33,11 @@ class VariableDefinedPropertyProviderTest {
 
     @BeforeEach
     void stubServerVariables() {
-        ServerVariables.use(Map.of("user_name", "alice")::get);
+        Map<String, Object> values = Map.of(
+            "user_name", "alice",
+            "user_id", "5",
+            "timestamp", java.sql.Timestamp.valueOf("2026-01-02 03:04:05"));
+        ServerVariables.use(name -> values.get(name));
     }
 
     @AfterEach
@@ -47,6 +51,23 @@ class VariableDefinedPropertyProviderTest {
             new VariableDefinedPropertyProvider(VariableType.SERVER, "user_name", String.class, Set.of(Scope.INSERT));
 
         assertEquals("alice", provider.getValue(new ListenerContext(new ReplaceableEntity(), Scope.INSERT)));
+    }
+
+    @Test
+    void getValueConvertsServerStringToIntegerFieldType() {
+        VariableDefinedPropertyProvider provider =
+            new VariableDefinedPropertyProvider(VariableType.SERVER, "user_id", Integer.class, Set.of(Scope.INSERT));
+
+        assertEquals(5, provider.getValue(new ListenerContext(new ReplaceableEntity(), Scope.INSERT)));
+    }
+
+    @Test
+    void getValueConvertsServerTimestampToLocalDateTimeFieldType() {
+        VariableDefinedPropertyProvider provider = new VariableDefinedPropertyProvider(VariableType.SERVER, "timestamp",
+            java.time.LocalDateTime.class, Set.of(Scope.INSERT));
+
+        assertEquals(java.time.LocalDateTime.of(2026, 1, 2, 3, 4, 5),
+            provider.getValue(new ListenerContext(new ReplaceableEntity(), Scope.INSERT)));
     }
 
     @Test

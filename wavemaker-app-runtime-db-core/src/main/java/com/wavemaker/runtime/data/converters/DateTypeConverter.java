@@ -39,4 +39,9 @@ public class DateTypeConverter extends HibernateBackedJavaTypeConverter {
             return WMDateDeSerializer.getDate(value);
         }
     }
+
+    @Override
+    public Object toDbValue(final Object value, final Class<?> toType) {
+        return toDbValueOfAnyDate(value, toType);
+    }
 }

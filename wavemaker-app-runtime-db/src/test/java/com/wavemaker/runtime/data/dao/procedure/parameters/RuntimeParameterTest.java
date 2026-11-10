@@ -29,6 +29,16 @@ import static org.junit.jupiter.api.Assertions.assertSame;
  */
 class RuntimeParameterTest {
 
+    private static ProcedureParameter parameter(JavaType type, VariableType variableType, String variableName) {
+        ProcedureParameter parameter = new ProcedureParameter();
+        parameter.setName("x");
+        parameter.setType(type);
+        parameter.setParameterType(ProcedureParameterType.IN);
+        parameter.setVariableType(variableType);
+        parameter.setVariableName(variableName);
+        return parameter;
+    }
+
     @Test
     void getValueResolvesFromParamsMapForAPromptParameter() {
         ProcedureParameter parameter = new ProcedureParameter();
@@ -54,5 +64,32 @@ class RuntimeParameterTest {
         RuntimeParameter runtimeParameter = new RuntimeParameter(parameter, Map.of());
 
         assertNull(runtimeParameter.getValue());
+    }
+
+    // A value of another kind of date than the type of the parameter is converted, as in 12.1.1: the generated service
+    // passes whatever kind Spring bound from the request text, for example a Timestamp for text with a time part.
+
+    @Test
+    void aDateParameterGivenATimestampKeepsTheDay() {
+        Object value = new RuntimeParameter(parameter(JavaType.DATE, VariableType.PROMPT, null),
+            Map.of("x", java.sql.Timestamp.valueOf("2024-01-15 10:30:00"))).getValue();
+
+        assertEquals("2024-01-15", value.toString());
+    }
+
+    @Test
+    void aTimeParameterGivenATimestampKeepsTheTimeOfDay() {
+        Object value = new RuntimeParameter(parameter(JavaType.TIME, VariableType.PROMPT, null),
+            Map.of("x", java.sql.Timestamp.valueOf("2024-01-15 10:30:00"))).getValue();
+
+        assertEquals("10:30:00", value.toString());
+    }
+
+    @Test
+    void aTimestampParameterGivenAPlainUtilDateBecomesATimestamp() {
+        Object value = new RuntimeParameter(parameter(JavaType.TIMESTAMP, VariableType.PROMPT, null),
+            Map.of("x", new java.util.Date(1700000000123L))).getValue();
+
+        assertEquals(new java.sql.Timestamp(1700000000123L), value);
     }
 }

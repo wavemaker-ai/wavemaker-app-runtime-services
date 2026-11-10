@@ -11,6 +11,9 @@ import java.sql.Timestamp;
 
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 /**
  * The Oracle-specific branch of {@link TimestampTypeConverter#fromDbValue} (detecting a value whose canonical
  * class name is {@code oracle.sql.TIMESTAMP} via reflection) needs the real Oracle JDBC driver on the classpath
@@ -55,5 +58,28 @@ class TimestampTypeConverterTest {
         // '2023-12-01 10:15:30' failed. The JDBC format and the ISO format are both parsed now.
         assertEquals(Timestamp.valueOf("2023-12-01 10:15:30"), converter.fromString("2023-12-01 10:15:30"));
         assertEquals(Timestamp.valueOf("2023-12-01 10:15:30"), converter.fromString("2023-12-01T10:15:30"));
+    }
+
+    // Hibernate 5 unwrapped any java.util.Date to the wanted kind; Hibernate 7's unwrap takes only its own kind. A
+    // procedure parameter given another kind of date, for example a Timestamp for a DATE parameter, must still convert.
+
+    @Test
+    void toDbValueConvertsAnotherKindOfJavaUtilDateToSqlTimestamp() {
+        long millis = 1700000000123L;
+        for (java.util.Date given : new java.util.Date[]{new java.util.Date(millis), new java.sql.Date(millis),
+            new java.sql.Time(millis), new java.sql.Timestamp(millis)}) {
+            Object result = converter.toDbValue(given, java.sql.Timestamp.class);
+
+            assertInstanceOf(java.sql.Timestamp.class, result, given.getClass().getName());
+            assertEquals(millis, ((java.util.Date) result).getTime(), given.getClass().getName());
+        }
+    }
+
+    @Test
+    void toDbValueKeepsAValueOfTheOwnKindAndNull() {
+        java.sql.Timestamp own = new java.sql.Timestamp(1700000000123L);
+
+        assertSame(own, converter.toDbValue(own, java.sql.Timestamp.class));
+        assertNull(converter.toDbValue(null, java.sql.Timestamp.class));
     }
 }

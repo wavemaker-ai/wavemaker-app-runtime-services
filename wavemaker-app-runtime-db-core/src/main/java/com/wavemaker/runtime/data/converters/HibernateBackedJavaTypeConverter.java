@@ -44,4 +44,24 @@ public class HibernateBackedJavaTypeConverter implements JavaTypeConverter {
     public Object toDbValue(final Object value, Class<?> toType) {
         return descriptor.unwrap(value, toType, null);
     }
+
+    /**
+     * Prepares a date for the JDBC driver, whatever kind of date it is.
+     * <p>
+     * Example: a Timestamp is given for a DATE parameter. Hibernate 5 turned it into a java.sql.Date. Hibernate 7 accepts
+     * only the kind of the type itself (a java.sql.Date for DATE) and throws a ClassCastException for any other kind.
+     * <p>
+     * So a date (a Timestamp, a Time, a java.sql.Date or a java.util.Date) is first turned into the kind of this type,
+     * which Hibernate 7 does accept, and then handed to Hibernate. Any other value is handed over as it is.
+     * <p>
+     * It calls the descriptor, not {@link #toDbValue}: the date converters override {@code toDbValue} to call this method,
+     * so calling it again would never end.
+     */
+    protected Object toDbValueOfAnyDate(final Object value, final Class<?> toType) {
+        Object ownKind = value;
+        if (value instanceof java.util.Date) {
+            ownKind = fromDbValue(value);
+        }
+        return descriptor.unwrap(ownKind, toType, null);
+    }
 }

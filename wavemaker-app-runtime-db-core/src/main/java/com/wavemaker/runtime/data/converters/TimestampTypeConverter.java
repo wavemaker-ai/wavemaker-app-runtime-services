@@ -70,4 +70,9 @@ public class TimestampTypeConverter extends HibernateBackedJavaTypeConverter {
         }
         return convertedValue;
     }
+
+    @Override
+    public Object toDbValue(final Object value, final Class<?> toType) {
+        return toDbValueOfAnyDate(value, toType);
+    }
 }

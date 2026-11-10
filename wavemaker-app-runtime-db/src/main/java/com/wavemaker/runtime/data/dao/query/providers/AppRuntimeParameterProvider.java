@@ -28,6 +28,7 @@ import com.wavemaker.runtime.data.dao.query.types.ParameterTypeResolver;
 import com.wavemaker.runtime.data.dao.query.types.RuntimeParameterTypeResolver;
 import com.wavemaker.runtime.data.dao.query.types.wmql.WMQLTypeHelper;
 import com.wavemaker.runtime.data.filter.WMQueryInfo;
+import com.wavemaker.runtime.data.util.JavaTypeUtils;
 
 /**
  * @author <a href="mailto:dilip.gundu@wavemaker.com">Dilip Kumar</a>
@@ -59,7 +60,8 @@ public class AppRuntimeParameterProvider implements ParametersProvider {
             if (variableType.isVariable()) {
                 final Optional<BasicType<?>> type = getType(session, name);
                 if (type.isPresent()) {
-                    value = variableType.getValue(variableName);
+                    final Object rawValue = variableType.getValue(variableName);
+                    value = rawValue == null ? null : JavaTypeUtils.convert(type.get().getReturnedClass().getCanonicalName(), rawValue);
                 } else {
                     value = variableType.getValue(variableName);
                 }

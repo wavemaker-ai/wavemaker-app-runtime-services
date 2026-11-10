@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 class DateTypeConverterTest {
 
@@ -53,5 +55,29 @@ class DateTypeConverterTest {
     void anAllDigitsDateStringIsCurrentlyReadAsEpochMillis() {
         // Any all-digits string is taken as epoch milliseconds, so "20231201" (yyyyMMdd) becomes a date in 1970.
         assertEquals(new Date(20231201L), converter.fromString("20231201"));
+    }
+
+    // Hibernate 5 unwrapped any java.util.Date to the wanted kind; Hibernate 7's unwrap takes only its own kind. A
+    // procedure parameter given another kind of date, for example a Timestamp for a DATE parameter, must still convert.
+
+    @Test
+    void toDbValueConvertsAnotherKindOfJavaUtilDateToSqlDate() {
+        long millis = 1700000000123L;
+        for (java.util.Date given : new java.util.Date[]{new java.util.Date(millis), new java.sql.Date(millis),
+            new java.sql.Time(millis), new java.sql.Timestamp(millis)}) {
+            Object result = converter.toDbValue(given, java.sql.Date.class);
+
+            assertInstanceOf(java.sql.Date.class, result, given.getClass().getName());
+            // a DATE keeps its day and a TIME its time of day (the driver reads no more), which is what the sql type prints
+            assertEquals(new java.sql.Date(millis).toString(), result.toString(), given.getClass().getName());
+        }
+    }
+
+    @Test
+    void toDbValueKeepsAValueOfTheOwnKindAndNull() {
+        java.sql.Date own = new java.sql.Date(1700000000123L);
+
+        assertSame(own, converter.toDbValue(own, java.sql.Date.class));
+        assertNull(converter.toDbValue(null, java.sql.Date.class));
     }
 }

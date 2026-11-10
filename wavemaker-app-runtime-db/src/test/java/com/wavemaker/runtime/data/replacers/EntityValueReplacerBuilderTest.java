@@ -111,14 +111,14 @@ class EntityValueReplacerBuilderTest {
     }
 
     @Test
-    void aServerValueOfAnotherTypeThanTheFieldCurrentlyFailsWithARawException() {
-        // Bug: the value is passed to the setter as returned, never converted to the field's type (the provider
-        // keeps the field type but does not use it). user_id is a String, so a numeric "created by" column fails
-        // with "argument type mismatch", which FieldValueReplacer does not wrap, and the insert fails.
+    void aServerValueOfAnotherTypeThanTheFieldIsConvertedToTheFieldType() {
+        // user_id is a String; the provider converts it to the Integer type of the field before the setter is called
         EntityValueReplacer numericReplacer = new EntityValueReplacerBuilder().build(NumericCreatorEntity.class);
+        NumericCreatorEntity entity = new NumericCreatorEntity();
 
-        assertThrows(IllegalArgumentException.class,
-            () -> numericReplacer.apply(new ListenerContext(new NumericCreatorEntity(), Scope.INSERT)));
+        numericReplacer.apply(new ListenerContext(entity, Scope.INSERT));
+
+        assertEquals(5, entity.getCreatedById());
     }
 
     private static ReplaceableEntity entity() {
