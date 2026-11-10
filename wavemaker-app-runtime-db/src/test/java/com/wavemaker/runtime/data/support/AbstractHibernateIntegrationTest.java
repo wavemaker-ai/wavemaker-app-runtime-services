@@ -165,7 +165,7 @@ public abstract class AbstractHibernateIntegrationTest {
             // withCopyFileToContainer copies postgres-init/*.sql (src/test/resources) into Postgres's own
             // /docker-entrypoint-initdb.d/ convention. Loaded from the test classpath rather than a host path so it
             // resolves regardless of the JVM's working directory (Gradle, IDE runners, etc.).
-            postgresContainer = new PostgreSQLContainer("postgres:16-alpine")
+            postgresContainer = new PostgreSQLContainer("postgres:16.15-alpine")
                 .withDatabaseName("runtimedb_test")
                 .withUsername("runtimedb")
                 .withPassword("runtimedb")
