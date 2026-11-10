@@ -10,7 +10,6 @@ package com.wavemaker.runtime.data.dao;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
 
@@ -98,11 +97,10 @@ class WMGenericDaoImplStudioAnnotationsIntegrationTest extends AbstractHibernate
         return false;
     }
 
-    // ---- YES_OR_NO / TRUE_OR_FALSE: @Convert on the field, the mapping on the getters ----
+    // ---- YES_OR_NO / TRUE_OR_FALSE: @Convert and the mapping on the getters ----
 
-    // Studio puts @Convert on the field while the mapping is on the getters (property access), so Hibernate never sees
-    // the converter and stores a plain boolean. Fix in columnAnnotations.ftl/template.ftl.
-    @Disabled("Studio's @Convert(YesNoConverter/TrueFalseConverter) is on the field and ignored under property access")
+    // With the mapping on the getters (property access) the @Convert must be on the getter too, or Hibernate never sees
+    // the converter and stores a plain boolean (template.ftl).
     @Test
     void aYesNoColumnIsStoredAsYOrNAndATrueFalseColumnAsTOrF() {
         accountDao.create(account(1, "Alice", true, true));
