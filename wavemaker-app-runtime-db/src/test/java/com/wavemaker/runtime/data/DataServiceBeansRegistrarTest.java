@@ -10,6 +10,10 @@ import java.util.Map;
 
 import javax.sql.DataSource;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.TransactionRequiredException;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -18,6 +22,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.wavemaker.runtime.commons.file.manager.ExportedFileManager;
 import com.wavemaker.runtime.data.dao.WMGenericDao;
@@ -34,7 +44,10 @@ import com.wavemaker.runtime.data.regsvc.service.WidgetService;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 public class DataServiceBeansRegistrarTest {
 
@@ -51,6 +64,15 @@ public class DataServiceBeansRegistrarTest {
         ExportedFileManager exportedFileManager() {
             return Mockito.mock(ExportedFileManager.class);
         }
+    }
+
+    /**
+     * Custom code of a project: gets the entity manager of the data service injected, as the migration of getCurrentSession() advises.
+     */
+    @Configuration
+    static class CustomCode {
+        @PersistenceContext(unitName = "svc1")
+        EntityManager entityManager;
     }
 
     @AfterEach
@@ -84,6 +106,113 @@ public class DataServiceBeansRegistrarTest {
         assertEquals("w1", service.get(created.getId()).getName());
         assertEquals(1, context.getBean("svc1.WidgetDao", WMGenericDao.class).count());
         assertNotNull(context.getBean("svc1Template", WMSessionTemplate.class));
+    }
+
+    @Test
+    public void aCommitTimeConstraintViolationIsASpringDataAccessException() throws Exception {
+        start(Map.of());
+        try (Connection connection = context.getBean("svc1DataSource", DataSource.class).getConnection();
+             Statement statement = connection.createStatement()) {
+            statement.execute("alter table AutoWidget add constraint auto_widget_name_unique unique (name)");
+        }
+        WMSessionTemplate template = context.getBean("svc1Template", WMSessionTemplate.class);
+        TransactionTemplate transaction = new TransactionTemplate(context.getBean("svc1TransactionManager", PlatformTransactionManager.class));
+        // the ids come from a sequence, so the inserts wait for the flush at commit
+        DataAccessException failure = assertThrows(DataAccessException.class, () -> transaction.executeWithoutResult(status -> {
+            for (int i = 0; i < 2; i++) {
+                AutoWidget widget = new AutoWidget();
+                widget.setName("same");
+                template.save(widget);
+            }
+        }));
+        assertTrue(failure instanceof DataIntegrityViolationException, "was " + failure);
+    }
+
+    @Test
+    public void aWriteThroughTheTemplateOfAnotherServiceFailsInTheTransactionOfThisService() {
+        Map<String, Object> second = new HashMap<>();
+        serviceProperties().forEach((key, value) -> second.put(key.replace("db.svc1.", "db.svc2."), value));
+        second.put("db.svc2.url", "jdbc:hsqldb:mem:registrar2" + System.nanoTime());
+        second.keySet().removeIf(key -> !key.startsWith("db.svc2."));
+        start(second);
+        WMSessionTemplate otherTemplate = context.getBean("svc2Template", WMSessionTemplate.class);
+        TransactionTemplate transaction = new TransactionTemplate(context.getBean("svc1TransactionManager", PlatformTransactionManager.class));
+        // svc1 has the transaction, svc2 has none, so its session is not in one
+        assertThrows(InvalidDataAccessApiUsageException.class, () -> transaction.executeWithoutResult(status -> {
+            Widget widget = new Widget();
+            widget.setName("other");
+            otherTemplate.save(widget);
+            otherTemplate.flush();
+        }));
+    }
+
+    @Test
+    public void theTransactionManagerIsAJpaTransactionManagerWithTheConfiguredTimeout() {
+        start(Map.of());
+        JpaTransactionManager manager =
+            context.getBean("svc1TransactionManager", JpaTransactionManager.class);
+        assertEquals(30, manager.getDefaultTimeout());
+        assertSame(context.getBean("svc1SessionFactory"), manager.getEntityManagerFactory());
+    }
+
+    @Test
+    public void aRuntimeExceptionRollsTheTransactionBack() {
+        start(Map.of());
+        WMSessionTemplate template = context.getBean("svc1Template", WMSessionTemplate.class);
+        TransactionTemplate transaction = new TransactionTemplate(context.getBean("svc1TransactionManager", PlatformTransactionManager.class));
+        assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(status -> {
+            Widget widget = new Widget();
+            widget.setName("rolled back");
+            template.save(widget);
+            template.flush();
+            throw new IllegalStateException("fail");
+        }));
+        assertEquals(0, context.getBean("svc1.WidgetDao", WMGenericDao.class).count());
+    }
+
+    @Test
+    public void aReadOnlyTransactionDoesNotWriteWhatItPersists() {
+        start(Map.of());
+        WMSessionTemplate template = context.getBean("svc1Template", WMSessionTemplate.class);
+        TransactionTemplate transaction = new TransactionTemplate(context.getBean("svc1TransactionManager", PlatformTransactionManager.class));
+        transaction.setReadOnly(true);
+        // an AUTO entity takes its id from a sequence, so its insert waits for a flush, which a read-only session does not do
+        transaction.executeWithoutResult(status -> {
+            AutoWidget widget = new AutoWidget();
+            widget.setName("read only");
+            template.save(widget);
+        });
+        assertEquals(0L, ((Number) template.execute(session -> session.createQuery("select count(*) from AutoWidget").getSingleResult())).longValue());
+    }
+
+    @Test
+    public void anInjectedEntityManagerWorksInTheTransactionOfTheService() {
+        start(Map.of());
+        EntityManager em = context.getBean(CustomCode.class).entityManager;
+        assertNotNull(em, "@PersistenceContext(unitName = svc1) is injected");
+        TransactionTemplate tx = new TransactionTemplate(context.getBean("svc1TransactionManager", PlatformTransactionManager.class));
+        Widget widget = new Widget();
+        widget.setName("viaEntityManager");
+        tx.executeWithoutResult(status -> {
+            em.persist(widget);
+            Long count = em.createQuery("select count(w) from Widget w where w.name = :name", Long.class)
+                .setParameter("name", "viaEntityManager").getSingleResult();
+            assertEquals(1L, count, "the query sees the entity persisted in the same transaction");
+        });
+        assertNotNull(widget.getId());
+        assertEquals("viaEntityManager", tx.execute(status -> em.find(Widget.class, widget.getId()).getName()));
+
+        tx.executeWithoutResult(status -> em.remove(em.find(Widget.class, widget.getId())));
+        assertNull(tx.execute(status -> em.find(Widget.class, widget.getId())));
+    }
+
+    @Test
+    public void aWriteThroughTheInjectedEntityManagerNeedsATransaction() {
+        start(Map.of());
+        EntityManager em = context.getBean(CustomCode.class).entityManager;
+        Widget widget = new Widget();
+        widget.setName("noTransaction");
+        assertThrows(TransactionRequiredException.class, () -> em.persist(widget));
     }
 
     @Test
@@ -208,7 +337,7 @@ public class DataServiceBeansRegistrarTest {
         props.putAll(extra);
         context = new AnnotationConfigApplicationContext();
         context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", props));
-        context.register(Infra.class, DataServiceAutoConfiguration.class, DataServiceBeansRegistrar.class);
+        context.register(Infra.class, CustomCode.class, DataServiceAutoConfiguration.class, DataServiceBeansRegistrar.class);
         context.refresh();
     }
 
