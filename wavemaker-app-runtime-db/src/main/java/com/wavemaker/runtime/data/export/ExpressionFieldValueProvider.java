@@ -24,6 +24,7 @@ import org.slf4j.LoggerFactory;
 import com.wavemaker.commons.WMRuntimeException;
 
 import freemarker.cache.StringTemplateLoader;
+import freemarker.core.TemplateClassResolver;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
 import freemarker.template.TemplateExceptionHandler;
@@ -45,7 +46,10 @@ public class ExpressionFieldValueProvider implements FieldValueProvider {
         // Some other recommended settings:
         configuration.setDefaultEncoding("UTF-8");
         configuration.setLocale(Locale.US);
-        configuration.setAPIBuiltinEnabled(true);
+        // Export field expressions are untrusted request input and only need ${property}-style
+        // interpolation, so keep the api builtin off and restrict class instantiation below.
+        configuration.setAPIBuiltinEnabled(false);
+        configuration.setNewBuiltinClassResolver(TemplateClassResolver.ALLOWS_NOTHING_RESOLVER);
 
         configuration.setTemplateExceptionHandler(TemplateExceptionHandler.RETHROW_HANDLER);
 
