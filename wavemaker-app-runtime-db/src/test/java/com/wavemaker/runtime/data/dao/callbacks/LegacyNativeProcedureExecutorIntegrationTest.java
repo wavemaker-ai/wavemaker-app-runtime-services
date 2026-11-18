@@ -34,17 +34,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Its OUT-parameter result shape is structurally equivalent - a singleton list wrapping a
  * {@code Map<paramName, value>} - for the non-cursor, non-result-set case.
  *
- * <p><b>A real bug found and worked around below:</b> {@code executeNativeJDBCCall} does
- * {@code try (Connection conn = ((SessionImpl) session).connection())}, which explicitly closes the raw JDBC
- * connection when the call returns. That is only safe if the executor owns that connection exclusively. Called
- * the normal way - through {@code hibernateTemplate}, sharing the connection this test's own ambient
- * {@code AbstractHibernateIntegrationTest} transaction is bound to - it closes the connection out from under
- * that transaction, and the following {@code @AfterEach} rollback then fails with
- * {@code SQLNonTransientConnectionException: connection does not exist}. Confirmed directly: the test method's
- * own assertions pass every time, but the harness's teardown then breaks, failing the test regardless. Worked
- * around by giving this one test a completely independent {@link Session} (not sharing the ambient transaction's
- * connection), which is exactly what a real caller would need to do too, in practice, to use this legacy path
- * safely from within any wider Spring-managed transaction.
+ * <p>{@code executeNativeJDBCCall} once opened the session's connection in a try-with-resources and so closed the
+ * connection of the caller's transaction, breaking everything after the call in it. It now runs through
+ * {@code session.doReturningWork}, which leaves the connection open:
+ * {@link #executingThroughTheSessionOfTheCurrentTransactionLeavesTheTransactionUsable} guards that.
  */
 class LegacyNativeProcedureExecutorIntegrationTest extends AbstractHibernateIntegrationTest {
 
@@ -53,14 +46,16 @@ class LegacyNativeProcedureExecutorIntegrationTest extends AbstractHibernateInte
         hibernateTemplate.execute(session -> {
             session.doWork((java.sql.Connection connection) -> {
                 try (Statement statement = connection.createStatement()) {
-                    if (isPostgres()) {
+                    switch (testDb()) {
                         // Postgres PROCEDUREs cannot declare a plain OUT parameter at all - a FUNCTION is the
                         // real Postgres equivalent here (see WMProcedureExecutorImplIntegrationTest).
-                        statement.execute(
+                        case POSTGRES -> statement.execute(
                             "CREATE FUNCTION double_value_legacy(IN x INTEGER, OUT y INTEGER) "
                                 + "LANGUAGE plpgsql AS $$ BEGIN y := x * 2; END; $$");
-                    } else {
-                        statement.execute(
+                        case MYSQL -> statement.execute(
+                            "CREATE PROCEDURE double_value_legacy(IN x INTEGER, OUT y INTEGER) "
+                                + "BEGIN SET y = x * 2; END");
+                        default -> statement.execute(
                             "CREATE PROCEDURE double_value_legacy(IN x INTEGER, OUT y INTEGER) "
                                 + "MODIFIES SQL DATA "
                                 + "BEGIN ATOMIC "
@@ -83,9 +78,7 @@ class LegacyNativeProcedureExecutorIntegrationTest extends AbstractHibernateInte
         CustomProcedure procedure = new CustomProcedure("{call double_value_legacy(?, ?)}",
             List.of(inParam, outParam));
 
-        // A completely independent session/connection, deliberately NOT the one bound to this test's ambient
-        // transaction (see class javadoc) - executeProcedure closes the raw JDBC connection it borrows, which
-        // would otherwise take down the harness's own per-test transaction along with it.
+        // An independent session, as a caller outside any transaction would use.
         List<Object> result;
         try (Session independentSession = sessionFactory.openSession()) {
             result = LegacyNativeProcedureExecutor.executeProcedure(independentSession, procedure);
@@ -94,6 +87,20 @@ class LegacyNativeProcedureExecutorIntegrationTest extends AbstractHibernateInte
         assertEquals(List.of(Map.of("y", 42)), result);
         // The spec: the legacy result is structurally identical to the standard path's for the same call.
         assertEquals(nativeResultOfTheSameCall(), result);
+    }
+
+    @Test
+    void executingThroughTheSessionOfTheCurrentTransactionLeavesTheTransactionUsable() {
+        // The call runs on the connection of the caller's transaction, which has to stay open for whatever follows
+        // in that transaction and for its commit or rollback (see class javadoc).
+        CustomProcedure procedure = new CustomProcedure("{call double_value_legacy(?, ?)}", List.of(
+            new CustomProcedureParam("x", 21, ProcedureParameterType.IN, Integer.class.getName()),
+            new CustomProcedureParam("y", null, ProcedureParameterType.OUT, Integer.class.getName())));
+
+        List<Object> result = LegacyNativeProcedureExecutor.executeProcedure(currentSession(), procedure);
+
+        assertEquals(List.of(Map.of("y", 42)), result);
+        assertEquals(0L, currentSession().createQuery("select count(e) from Employee e", Long.class).uniqueResult());
     }
 
     private static List<Object> nativeResultOfTheSameCall() {

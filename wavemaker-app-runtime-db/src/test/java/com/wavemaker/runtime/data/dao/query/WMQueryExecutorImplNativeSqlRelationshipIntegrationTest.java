@@ -32,6 +32,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * as a hand-written native query in a generated app would be. The original native-SQL coverage only ever
  * queries a single table ({@code Employee}) - nothing proved the native path's row-to-map extraction, the
  * paginated wrapper-count mechanism, or DML row counting still work correctly once a JOIN is involved.
+ *
+ * <p>Table names are written in the entity's own case (Task, Project): MySQL on Linux compares table names
+ * case-sensitively, while HSQLDB and Postgres fold unquoted names and accept any case.
  */
 class WMQueryExecutorImplNativeSqlRelationshipIntegrationTest extends AbstractHibernateIntegrationTest {
 
@@ -76,7 +79,7 @@ class WMQueryExecutorImplNativeSqlRelationshipIntegrationTest extends AbstractHi
         // unquoted alias folds to each database's own default case (HSQLDB upper-cases, Postgres lower-cases).
         RuntimeQuery joinQuery = new RuntimeQuery(
             "select t.title as \"title\", p.name as \"project_name\" "
-                + "from task t join project p on t.project_id = p.id "
+                + "from Task t join Project p on t.project_id = p.id "
                 + "where p.name = 'Platform Migration' order by t.title",
             true, QueryType.SELECT, List.of());
         // Page size 1 against 2 matches, so the total comes from the wrapper count query.
@@ -99,7 +102,7 @@ class WMQueryExecutorImplNativeSqlRelationshipIntegrationTest extends AbstractHi
 
         RuntimeQuery groupByQuery = new RuntimeQuery(
             "select p.name as \"project_name\", count(*) as \"task_count\" "
-                + "from task t join project p on t.project_id = p.id "
+                + "from Task t join Project p on t.project_id = p.id "
                 + "group by p.name",
             true, QueryType.SELECT, List.of());
         // Page size 1 against 2 groups, so the total comes from the wrapper count query.
@@ -128,7 +131,7 @@ class WMQueryExecutorImplNativeSqlRelationshipIntegrationTest extends AbstractHi
         flushAndClear();
 
         RuntimeQuery joinQuery = new RuntimeQuery(
-            "select t.title as \"title\" from task t join project p on t.project_id = p.id "
+            "select t.title as \"title\" from Task t join Project p on t.project_id = p.id "
                 + "where p.name = 'Platform Migration' order by t.title",
             true, QueryType.SELECT, List.of());
         Page<Object> secondPage = executor.executeRuntimeQuery(joinQuery, PageRequest.of(1, 2));
@@ -153,8 +156,8 @@ class WMQueryExecutorImplNativeSqlRelationshipIntegrationTest extends AbstractHi
         flushAndClear();
 
         RuntimeQuery update = new RuntimeQuery(
-            "update task set done = true "
-                + "where project_id = (select id from project where name = 'Platform Migration')",
+            "update Task set done = true "
+                + "where project_id = (select id from Project where name = 'Platform Migration')",
             true, QueryType.UPDATE, List.of());
         int updated = executor.executeRuntimeQueryForUpdate(update);
         flushAndClear();

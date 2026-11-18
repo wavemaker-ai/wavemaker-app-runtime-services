@@ -18,29 +18,34 @@ import com.wavemaker.runtime.data.support.AbstractHibernateIntegrationTest;
 import com.wavemaker.runtime.data.support.TestHrdbAccountDao;
 import com.wavemaker.runtime.data.support.TestHrdbActiveAccountDao;
 import com.wavemaker.runtime.data.support.TestHrdbEmployeeSkillDao;
+import com.wavemaker.runtime.data.support.TestHrdbFlagAccountDao;
 import com.wavemaker.runtime.data.support.entity.HrdbAccount;
 import com.wavemaker.runtime.data.support.entity.HrdbActiveAccount;
 import com.wavemaker.runtime.data.support.entity.HrdbEmployeeSkill;
 import com.wavemaker.runtime.data.support.entity.HrdbEmployeeSkillId;
+import com.wavemaker.runtime.data.support.entity.HrdbFlagAccount;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 /**
  * {@link WMGenericDaoImpl} on entities in the shape Studio generates for Y/N and T/F boolean columns, a version column,
- * a table filter, an ASSIGNED id and a composite key (see {@link HrdbAccount}, {@link HrdbActiveAccount} and
- * {@link HrdbEmployeeSkill}) - the annotations Studio's templates changed or still emit for Hibernate 7.
+ * a table filter, an ASSIGNED id and a composite key (see {@link HrdbFlagAccount}, {@link HrdbAccount},
+ * {@link HrdbActiveAccount} and {@link HrdbEmployeeSkill}) - the annotations Studio's templates changed or still emit
+ * for Hibernate 7.
  */
 class WMGenericDaoImplStudioAnnotationsIntegrationTest extends AbstractHibernateIntegrationTest {
 
     private TestHrdbAccountDao accountDao;
     private TestHrdbActiveAccountDao activeAccountDao;
     private TestHrdbEmployeeSkillDao skillDao;
+    private TestHrdbFlagAccountDao flagAccountDao;
 
     @BeforeEach
     void createDaos() {
+        flagAccountDao = new TestHrdbFlagAccountDao(hibernateTemplate);
         accountDao = new TestHrdbAccountDao(hibernateTemplate);
         activeAccountDao = new TestHrdbActiveAccountDao(hibernateTemplate);
         skillDao = new TestHrdbEmployeeSkillDao(hibernateTemplate);
@@ -78,13 +83,42 @@ class WMGenericDaoImplStudioAnnotationsIntegrationTest extends AbstractHibernate
         return employeeSkill;
     }
 
+    /**
+     * A table or column name as plain SQL must write it. Hibernate created the names quoted and upper case: Postgres
+     * needs the quotes to match them; HSQLDB folds an unquoted name to upper case and MySQL keeps it as written, so both
+     * match it unquoted (in MySQL "..." would be a string, not a name).
+     */
+    private static String name(String name) {
+        return isPostgres() ? "\"" + name + "\"" : name;
+    }
+
     /** The ACTIVE and VERIFIED values as stored, read with plain SQL so no converter is involved. */
     private static List<String> storedFlags(int accountId) {
         Object[] row = hibernateTemplate.execute(session -> (Object[]) session.createNativeQuery(
-                "select \"ACTIVE\", \"VERIFIED\" from \"HRDB_ACCOUNT\" where \"ACCOUNT_ID\" = :id")
+                "select " + name("ACTIVE") + ", " + name("VERIFIED") + " from " + name("HRDB_FLAG_ACCOUNT")
+                    + " where " + name("ACCOUNT_ID") + " = :id")
             .setParameter("id", accountId)
             .uniqueResult());
         return List.of(String.valueOf(row[0]), String.valueOf(row[1]));
+    }
+
+    /** Inserts a row with plain SQL, as the database already holds it or another client wrote it. */
+    private static void insertFlags(int accountId, String active, String verified) {
+        hibernateTemplate.execute(session -> session.createNativeMutationQuery(
+                "insert into " + name("HRDB_FLAG_ACCOUNT") + " (" + name("ACCOUNT_ID") + ", " + name("ACTIVE") + ", "
+                    + name("VERIFIED") + ") values (:id, :active, :verified)")
+            .setParameter("id", accountId)
+            .setParameter("active", active)
+            .setParameter("verified", verified)
+            .executeUpdate());
+    }
+
+    private static HrdbFlagAccount flagAccount(int id, Boolean active, Boolean verified) {
+        HrdbFlagAccount account = new HrdbFlagAccount();
+        account.setAccountId(id);
+        account.setActive(active);
+        account.setVerified(verified);
+        return account;
     }
 
     private static boolean causedByOptimisticLocking(Throwable thrown) {
@@ -98,13 +132,19 @@ class WMGenericDaoImplStudioAnnotationsIntegrationTest extends AbstractHibernate
     }
 
     // ---- YES_OR_NO / TRUE_OR_FALSE: @Convert and the mapping on the getters ----
+    //
+    // On HrdbFlagAccount, whose flags are CHAR(1) columns as in a real database. Rows the tests read are inserted with
+    // plain SQL, as existing data is, so a test passes only if the converter really turns 'Y'/'N' and 'T'/'F' into
+    // booleans and back - writing a Boolean through Hibernate and reading the same Boolean back would pass without it.
+    //
+    // With the mapping on the getters (property access) the @Convert must be on the getter too, where Studio's template
+    // emits it since WMS-32219: Hibernate ignores one on the field, and then a write stores '1' (HSQLDB, MySQL) or fails
+    // with "value too long for type character(1)" (Postgres), and a filter on the column matches nothing or fails.
 
-    // With the mapping on the getters (property access) the @Convert must be on the getter too, or Hibernate never sees
-    // the converter and stores a plain boolean (template.ftl).
     @Test
     void aYesNoColumnIsStoredAsYOrNAndATrueFalseColumnAsTOrF() {
-        accountDao.create(account(1, "Alice", true, true));
-        accountDao.create(account(2, "Bob", false, false));
+        flagAccountDao.create(flagAccount(1, true, true));
+        flagAccountDao.create(flagAccount(2, false, false));
         flushAndClear();
 
         assertEquals(List.of("Y", "T"), storedFlags(1));
@@ -112,24 +152,29 @@ class WMGenericDaoImplStudioAnnotationsIntegrationTest extends AbstractHibernate
     }
 
     @Test
-    void yAndTReadBackAsTrue() {
-        accountDao.create(account(1, "Alice", true, true));
+    void storedYNAndTFValuesAreReadAsBooleans() {
+        insertFlags(1, "Y", "T");
+        insertFlags(2, "N", "F");
         flushAndClear();
 
-        HrdbAccount reloaded = accountDao.findById(1);
+        HrdbFlagAccount yes = flagAccountDao.findById(1);
+        HrdbFlagAccount no = flagAccountDao.findById(2);
 
-        assertEquals(Boolean.TRUE, reloaded.getActive());
-        assertEquals(Boolean.TRUE, reloaded.getVerified());
+        assertEquals(List.of(true, true), List.of(yes.getActive(), yes.getVerified()));
+        assertEquals(List.of(false, false), List.of(no.getActive(), no.getVerified()));
     }
 
     @Test
-    void aBooleanInAQueryFilterIsComparedThroughTheColumnsConverter() {
-        accountDao.create(account(1, "Alice", true, true));
-        accountDao.create(account(2, "Bob", true, false));
+    void aBooleanInAQueryFilterIsComparedWithTheStoredYNOrTFValue() {
+        // A grid filter on the column: true has to be bound as 'Y' or 'T' to match the stored value.
+        insertFlags(1, "Y", "T");
+        insertFlags(2, "Y", "F");
+        insertFlags(3, "N", "F");
         flushAndClear();
 
-        // A grid filter on the column: Hibernate binds true as the converted 'T'.
-        assertEquals(1, accountDao.count("verified = true"));
+        assertEquals(2, flagAccountDao.count("active = true"));
+        assertEquals(1, flagAccountDao.count("verified = true"));
+        assertEquals(2, flagAccountDao.count("verified = false"));
     }
 
     // ---- Table filter: @SQLRestriction("`ACTIVE` = 1") ----
@@ -140,7 +185,8 @@ class WMGenericDaoImplStudioAnnotationsIntegrationTest extends AbstractHibernate
     // Integer.MAX_VALUE. Hibernate 5 renders the same, so it is not an upgrade regression.
     @Test
     void theTableFilterHidesRowsItExcludesFromListAndCount() {
-        assumeTrue(isPostgres(), "WMHSQLDialect breaks a table filter containing a space (also on Hibernate 5)");
+        assumeFalse(testDb() == TestDb.HSQLDB,
+            "WMHSQLDialect breaks a table filter containing a space (also on Hibernate 5)");
         activeAccountDao.create(activeAccount(1, "Alice", 1));
         activeAccountDao.create(activeAccount(2, "Bob", 0));
         flushAndClear();

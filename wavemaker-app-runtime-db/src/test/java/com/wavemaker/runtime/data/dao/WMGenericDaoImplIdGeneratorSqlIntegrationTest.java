@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 /**
  * The SQL {@link WMGenericDaoImpl#create} sends for the two Studio id generators that, unlike IDENTITY (see
@@ -66,11 +67,12 @@ class WMGenericDaoImplIdGeneratorSqlIntegrationTest extends AbstractHibernateInt
     }
 
     /**
-     * Lower case, without quote characters or any whitespace: WMHSQLDialect "quotes" names with spaces, e.g.
-     * "insert into  HRDB_PROJECT  ( NAME , ...", so only this form reads the same on HSQLDB and Postgres.
+     * Lower case, without quote characters (MySQL's backticks too) or any whitespace: WMHSQLDialect "quotes" names
+     * with spaces, e.g. "insert into  HRDB_PROJECT  ( NAME , ...", so only this form reads the same on HSQLDB,
+     * Postgres and MySQL.
      */
     private static String compact(String sql) {
-        return sql.toLowerCase().replace("\"", "").replace("'", "").replaceAll("\\s+", "");
+        return sql.toLowerCase().replace("\"", "").replace("`", "").replace("'", "").replaceAll("\\s+", "");
     }
 
     private static void assertMatches(String compactRegex, String sql) {
@@ -79,8 +81,13 @@ class WMGenericDaoImplIdGeneratorSqlIntegrationTest extends AbstractHibernateInt
 
     // ---- SEQUENCE: @SequenceGenerator(sequenceName = "`HRDB_PROJECT_SEQ`", allocationSize = 1) ----
 
+    // MySQL has no sequences: Hibernate emulates one with a table, read on a connection of its own that sqlRecorder
+    // does not see. Studio offers SEQUENCE ids only for databases that have sequences, never for MySQL.
+    private static final String NO_SEQUENCES = "MySQL has no sequences; Studio offers no SEQUENCE id for it";
+
     @Test
     void aSequenceIdCreateGetsTheNextValueFromTheEntitysOwnSequenceThenInsertsWithIt() {
+        assumeFalse(isMySql(), NO_SEQUENCES);
         HrdbProject project = project("Apollo");
 
         List<String> sql = sqlOf(() -> projectDao.create(project));
@@ -96,6 +103,7 @@ class WMGenericDaoImplIdGeneratorSqlIntegrationTest extends AbstractHibernateInt
 
     @Test
     void aSequenceIdCreateCallsTheSequenceOncePerRowAndTheIdsFollowOnByOne() {
+        assumeFalse(isMySql(), NO_SEQUENCES);
         // allocationSize = 1: no block of ids is reserved, so every create asks the sequence and the ids it gets are
         // consecutive. A larger allocation (Hibernate 6+'s default is 50) would skip calls and leave gaps.
         List<HrdbProject> projects = List.of(project("Apollo"), project("Gemini"), project("Mercury"));

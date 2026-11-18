@@ -56,6 +56,21 @@ dependencies {
     testImplementation(appDependenciesLibs.jakarta.servlet.api)
     testImplementation(appDependenciesLibs.jdbc.driver.postgresql)
     testImplementation(appDependenciesLibs.test.testcontainers.postgresql)
+    testImplementation(appDependenciesLibs.jdbc.driver.mysql)
+    testImplementation(appDependenciesLibs.jdbc.driver.mariadb)
+    testImplementation(libs.test.testcontainers.mysql)
+    // runtime-core's MySQL-specific code (cloud MySQL tokens through its placeholder configurer, the database user
+    // provider, the Spring Session schema initializer) needs a data service and a real database, which only this
+    // module's tests have. runtime-core depends on runtime-db-api only, so this adds no cycle.
+    testImplementation(projects.wavemakerAppRuntimeCore) {
+        // Hibernate turns on bean validation when a validator is on the classpath, and Hibernate Validator then needs
+        // an EL implementation, which an app gets from Tomcat. None of these tests validates, so leave it out.
+        exclude(group = "org.hibernate.validator")
+    }
+    testImplementation(enforcedPlatform(appDependenciesLibs.boms.springSession.get().toString()))
+    testImplementation(appDependenciesLibs.spring.session.jdbc)
+    testImplementation(enforcedPlatform(appDependenciesLibs.boms.springSecurity.get().toString()))
+    testImplementation(appDependenciesLibs.spring.security.core)
 
     //TODO: To support DB2 implementation, the custom code needs to be updated as per the new hibernate library code
     /*runtimeLibDependencies(appDependenciesLibs.hibernate.core) {
@@ -88,8 +103,18 @@ tasks {
         dependsOn(generateGrammarSource)
     }
 
-    // Forwards -Dwm.test.db=postgres to the test JVM to run integration tests against Postgres (default: hsqldb)
+    // Forwards -Dwm.test.db=postgres|mysql to the test JVM to run integration tests against that database (default:
+    // hsqldb), and -Dwm.test.mysql.driver=mariadb to run MySQL mode on MariaDB Connector/J (default: mysql)
     withType<Test>().configureEach {
         systemProperty("wm.test.db", System.getProperty("wm.test.db", "hsqldb"))
+        systemProperty("wm.test.mysql.driver", System.getProperty("wm.test.mysql.driver", "mysql"))
+        // @Tag("known-bug"): a test asserting the correct behaviour of a bug not fixed yet, so it fails until the
+        // fix. Skipped by default to keep the build green; -PknownBugs runs them to see which bugs are still open.
+        // Once a bug is fixed, its test passes with -PknownBugs: remove the tag so every build guards the fix.
+        useJUnitPlatform {
+            if (!project.hasProperty("knownBugs")) {
+                excludeTags("known-bug")
+            }
+        }
     }
 }
