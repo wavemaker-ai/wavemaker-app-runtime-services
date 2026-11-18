@@ -15,8 +15,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
-import org.hibernate.query.SyntaxException;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -33,7 +33,6 @@ import com.wavemaker.runtime.data.support.entity.Employee;
 import com.wavemaker.runtime.data.support.entity.TypedRecord;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -43,11 +42,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link RuntimeQuery}s with typed parameters (see the section at the end of the class). The native-SQL path lives in
  * {@link WMQueryExecutorImplNativeSqlIntegrationTest}.
  *
- * <p><b>One spec-vs-reality gap found and documented below:</b> "hql-param-mismatch-throws" assumes a missing
- * required parameter throws {@code QueryParameterMismatchException}. That exception class exists in this module
- * but is never thrown anywhere in production code - {@code AppRuntimeParameterProvider.getValue} simply returns
- * {@code null} for a name absent from the params map. The real behavior is documented instead of a false
- * assertion.
+ * <p>"hql-param-mismatch-throws": a missing required parameter must throw {@code QueryParameterMismatchException}.
+ * That exception class exists in this module but nothing throws it yet - {@code AppRuntimeParameterProvider.getValue}
+ * returns {@code null} for a name absent from the params map - so the test is tagged known-bug.
  */
 class WMQueryExecutorImplHqlIntegrationTest extends AbstractHibernateIntegrationTest {
 
@@ -157,17 +154,16 @@ class WMQueryExecutorImplHqlIntegrationTest extends AbstractHibernateIntegration
     }
 
     @Test
-    void aParameterMissingFromTheParamsMapIsSilentlyBoundAsNullRatherThanThrowing() {
-        // See class javadoc: QueryParameterMismatchException exists but nothing throws it. A named query with a
-        // ":active" placeholder and no "active" key in the params map does not throw - it runs with null bound,
-        // matching zero rows (missing != true/false for a NOT NULL boolean-backed column in this schema).
+    @Tag("known-bug")
+    void aParameterMissingFromTheParamsMapIsRejected() {
+        // Known bug (see class javadoc): the query runs with null bound for ":active" and silently matches no rows, so
+        // a caller that forgot the parameter gets an empty page instead of an error.
         newEmployee("Alice", true);
         hibernateTemplate.flush();
 
-        Page<Employee> page = executor.executeNamedQuery(
-            new QueryProcedureInput<>("Employee.byActive", Map.of(), Employee.class), PageRequest.of(0, 10));
-
-        assertEquals(0, page.getTotalElements());
+        assertThrows(com.wavemaker.runtime.data.exception.QueryParameterMismatchException.class,
+            () -> executor.executeNamedQuery(
+                new QueryProcedureInput<>("Employee.byActive", Map.of(), Employee.class), PageRequest.of(0, 10)));
     }
 
     // ---- Runtime queries with typed QueryParameters ----
@@ -365,18 +361,18 @@ class WMQueryExecutorImplHqlIntegrationTest extends AbstractHibernateIntegration
     }
 
     @Test
-    void aSortOnARuntimeHqlQueryThatAlreadyHasOrderByCurrentlyFails() {
-        // Production bug, pinned: QueryHelper.applySortingForHqlQuery appends " order by ..." without checking for an
-        // existing ORDER BY, so the HQL becomes "... order by e.id order by name ASC". The expected behaviour is the
-        // requested sort applied (replacing or extending the query's own ORDER BY).
+    @Tag("known-bug")
+    void aSortOnARuntimeHqlQueryThatAlreadyHasOrderByAppliesTheRequestedSort() {
+        // Known bug: QueryHelper.applySortingForHqlQuery appends " order by ..." without checking for an existing
+        // ORDER BY, so the HQL becomes "... order by e.id desc order by name ASC" and fails to parse. The query's own
+        // order (by id, descending) differs from the requested one, so the result shows which one was applied.
         saveTypedParameterFixture();
-        RuntimeQuery query = new RuntimeQuery("select e.name as name from Employee e order by e.id", false,
+        RuntimeQuery query = new RuntimeQuery("select e.name as name from Employee e order by e.id desc", false,
             QueryType.SELECT, List.of());
 
-        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
-            () -> executor.executeRuntimeQuery(query, PageRequest.of(0, 10, Sort.by("name"))));
+        Page<Object> page = executor.executeRuntimeQuery(query, PageRequest.of(0, 10, Sort.by("name")));
 
-        assertInstanceOf(SyntaxException.class, thrown.getCause());
-        assertTrue(thrown.getMessage().contains("order by e.id order by"), thrown.getMessage());
+        assertEquals(List.of("Alice", "Alice", "Bob", "Carol"),
+            page.getContent().stream().map(row -> valueOf(row, "name")).toList());
     }
 }

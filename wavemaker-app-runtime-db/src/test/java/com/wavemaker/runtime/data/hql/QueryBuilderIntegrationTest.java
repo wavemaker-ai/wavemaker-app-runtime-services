@@ -14,6 +14,7 @@ import java.util.List;
 import org.hibernate.Session;
 import org.hibernate.query.Query;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import com.wavemaker.runtime.data.dao.query.providers.AppRuntimeParameterProvider;
@@ -27,7 +28,6 @@ import com.wavemaker.runtime.data.support.entity.Task;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -158,18 +158,22 @@ class QueryBuilderIntegrationTest extends AbstractHibernateIntegrationTest {
     }
 
     @Test
-    void aRelationshipFilterConditionCurrentlyCrashesInsideHibernate() {
-        // Bug: withFilterCondition names the parameter "wm_filter_" + the field, so "project.name" gives the
+    @Tag("known-bug")
+    void aRelationshipFilterConditionSelectsTheMatchingRows() {
+        // Known bug: withFilterCondition names the parameter "wm_filter_" + the field, so "project.name" gives the
         // placeholder :wm_filter_project.name, which is not a valid HQL parameter name, and Hibernate's parser fails
-        // (a NullPointerException with Hibernate 5, an IllegalArgumentException with Hibernate 7). Select, update and delete share this code. No production caller passes a
-        // dotted field today (findById, findBy and the temporal DAO pass plain fields).
+        // (a NullPointerException with Hibernate 5, an IllegalArgumentException with Hibernate 7). Select, update and
+        // delete share this code. No production caller passes a dotted field today (findById, findBy and the temporal
+        // DAO pass plain fields).
         seedTwoProjectsWithATaskEach();
         WMQueryInfo queryInfo = SelectQueryBuilder.newBuilder(Task.class)
             .withFilterCondition("project.name", "Platform Migration")
             .build();
 
-        assertThrows(IllegalArgumentException.class,
-            () -> hibernateTemplate.execute(session -> executeSelect(session, queryInfo, Task.class)));
+        List<Task> result = hibernateTemplate.execute(session -> executeSelect(session, queryInfo, Task.class));
+
+        assertEquals(1, result.size());
+        assertEquals("Migrate schema", result.get(0).getTitle());
     }
 
     @Test

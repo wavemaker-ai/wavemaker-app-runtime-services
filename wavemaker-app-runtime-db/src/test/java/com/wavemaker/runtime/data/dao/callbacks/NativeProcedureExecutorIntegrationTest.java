@@ -8,13 +8,12 @@
 package com.wavemaker.runtime.data.dao.callbacks;
 
 import java.sql.Statement;
-import java.sql.Types;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.InvalidDataAccessResourceUsageException;
 
 import com.wavemaker.runtime.commons.variable.VariableType;
 import com.wavemaker.runtime.data.dao.procedure.parameters.ResolvableParam;
@@ -27,22 +26,26 @@ import com.wavemaker.runtime.data.support.entity.Employee;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Covers the "WMProcedureExecutor" scenarios that live at the JDBC {@code CallableStatement} level, through
  * {@link NativeProcedureExecutor} against real stored procedures created in {@code @BeforeAll}: HSQLDB procedures by
- * default, or the equivalent Postgres functions with {@code -Dwm.test.db=postgres} (see {@link #createPostgresProcedures}).
+ * default, or the equivalent Postgres functions with {@code -Dwm.test.db=postgres} (see {@link #createPostgresProcedures})
+ * and MySQL procedures with {@code -Dwm.test.db=mysql} (see {@link #createMySqlProcedures}).
  *
  * <p>{@code NativeProcedureExecutor} runs through {@code doReturningWork}, which does not auto-flush, so tests that
- * read table data flush first. Result sets (spec "proc-single-result-set" / "proc-multiple-result-sets"):
+ * read table data flush first. Result sets (spec "proc-single-result-set" / "proc-multiple-result-sets"): every result
+ * set a procedure returns has to come back. Known bugs (tagged known-bug):
  * <ul>
  *   <li>HSQLDB: for a {@code DYNAMIC RESULT SETS} procedure {@code execute()} returns false, and the result set is only
  *   reachable through {@code getMoreResults()}, which {@code getResultMap} never calls, so nothing is returned.</li>
- *   <li>Postgres: a {@code RETURNS SETOF} function's rows come back under {@code "content"}; two {@code REFCURSOR} OUT
- *   parameters not declared as such come back as raw, unread {@link java.sql.ResultSet} handles.</li>
+ *   <li>MySQL: a SELECT in the procedure's body is a result set {@code execute()} returns directly, so its rows come
+ *   back under {@code "content"}; of two SELECTs only the first one's rows do, as {@code getMoreResults()} is never
+ *   called.</li>
+ *   <li>Postgres: {@code REFCURSOR} OUT parameters declared as CURSOR fail, the Oracle cursor type being registered.</li>
  * </ul>
  */
 class NativeProcedureExecutorIntegrationTest extends AbstractHibernateIntegrationTest {
@@ -52,10 +55,10 @@ class NativeProcedureExecutorIntegrationTest extends AbstractHibernateIntegratio
         hibernateTemplate.execute(session -> {
             session.doWork((java.sql.Connection connection) -> {
                 try (Statement statement = connection.createStatement()) {
-                    if (isPostgres()) {
-                        createPostgresProcedures(statement);
-                    } else {
-                        createHsqldbProcedures(statement);
+                    switch (testDb()) {
+                        case POSTGRES -> createPostgresProcedures(statement);
+                        case MYSQL -> createMySqlProcedures(statement);
+                        default -> createHsqldbProcedures(statement);
                     }
                 }
             });
@@ -130,6 +133,26 @@ class NativeProcedureExecutorIntegrationTest extends AbstractHibernateIntegratio
                 + "END; $$");
     }
 
+    // MySQL procedures take OUT and INOUT parameters directly, and a SELECT in the body hands its rows back to the
+    // caller as a result set, one per SELECT. Table names in the entity's case: MySQL on Linux is case-sensitive.
+    private static void createMySqlProcedures(Statement statement) throws java.sql.SQLException {
+        statement.execute(
+            "CREATE PROCEDURE double_value(IN x INTEGER, OUT y INTEGER) "
+                + "BEGIN SET y = x * 2; END");
+        statement.execute(
+            "CREATE PROCEDURE increment_value(INOUT x INTEGER) "
+                + "BEGIN SET x = x + 1; END");
+        statement.execute(
+            "CREATE PROCEDURE list_active_employee_names() "
+                + "BEGIN SELECT name FROM Employee WHERE active = TRUE; END");
+        statement.execute(
+            "CREATE PROCEDURE list_active_and_inactive_employee_names() "
+                + "BEGIN "
+                + "SELECT name FROM Employee WHERE active = TRUE; "
+                + "SELECT name FROM Employee WHERE active = FALSE; "
+                + "END");
+    }
+
     private static ProcedureParameter param(String name, ProcedureParameterType parameterType) {
         ProcedureParameter parameter = new ProcedureParameter();
         parameter.setName(name);
@@ -172,44 +195,60 @@ class NativeProcedureExecutorIntegrationTest extends AbstractHibernateIntegratio
         assertEquals(6, result.get("x"));
     }
 
-    @Test
-    void aCursorProcedureCalledAfterAFlushReturnsTheMatchingRowsOnPostgres() {
-        // Postgres returns the active employee's row under \"content\"; HSQLDB returns nothing (see the class
-        // description).
-        newEmployee("Alice", true);
-        newEmployee("Bob", false);
-        flushAndClear();
-
-        Map result = NativeProcedureExecutor.execute(currentSession(), "{call list_active_employee_names()}", List.of(), Map.class);
-
-        if (isPostgres()) {
-            List<?> content = (List<?>) result.get(NativeProcedureExecutor.CONTENT_FIELD);
-            assertEquals(1, content.size(), String.valueOf(content));
-            assertEquals(List.of("Alice"), List.copyOf(((Map<?, ?>) content.get(0)).values()));
-        } else {
-            assertTrue(result.isEmpty());
-        }
+    /** The first column of each row of each result set in {@code result}, in order: one list per result set. */
+    private static List<List<Object>> namesPerResultSet(Map<?, ?> result) {
+        return result.values().stream()
+            .filter(List.class::isInstance)
+            .map(rows -> ((List<?>) rows).stream()
+                .map(row -> (Object) ((Map<?, ?>) row).values().iterator().next())
+                .toList())
+            .toList();
     }
 
     @Test
-    void aProcedureReturningMultipleResultSetsDoesNotReadThem() {
-        // HSQLDB returns nothing (see the class description); Postgres returns the two REFCURSOR OUT values as raw,
-        // unread ResultSet handles, because they are not declared as CURSOR parameters.
+    void aCursorProcedureCalledAfterAFlushReturnsTheMatchingRows() {
+        assumeFalse(testDb() == TestDb.HSQLDB, "HSQLDB: see aCursorProcedureReturnsTheMatchingRowsOnHsqldb");
         newEmployee("Alice", true);
         newEmployee("Bob", false);
         flushAndClear();
 
-        Map result = NativeProcedureExecutor.execute(currentSession(), "{call list_active_and_inactive_employee_names()}", List.of(), Map.class);
+        Map<?, ?> result = NativeProcedureExecutor.execute(currentSession(), "{call list_active_employee_names()}",
+            List.of(), Map.class);
 
-        if (isPostgres()) {
-            List<?> content = (List<?>) result.get(NativeProcedureExecutor.CONTENT_FIELD);
-            assertEquals(1, content.size());
-            Map<?, ?> row = (Map<?, ?>) content.get(0);
-            assertTrue(row.get("active_names") instanceof java.sql.ResultSet);
-            assertTrue(row.get("inactive_names") instanceof java.sql.ResultSet);
-        } else {
-            assertTrue(result.isEmpty());
-        }
+        assertEquals(List.of(List.of("Alice")), namesPerResultSet(result), String.valueOf(result));
+    }
+
+    @Test
+    @Tag("known-bug")
+    void aCursorProcedureReturnsTheMatchingRowsOnHsqldb() {
+        // Known bug (see the class description): getResultMap never calls getMoreResults, so nothing is returned.
+        assumeTrue(testDb() == TestDb.HSQLDB, "the other databases are covered by aCursorProcedureCalledAfterAFlush...");
+        newEmployee("Alice", true);
+        newEmployee("Bob", false);
+        flushAndClear();
+
+        Map<?, ?> result = NativeProcedureExecutor.execute(currentSession(), "{call list_active_employee_names()}",
+            List.of(), Map.class);
+
+        assertEquals(List.of(List.of("Alice")), namesPerResultSet(result), String.valueOf(result));
+    }
+
+    @Test
+    @Tag("known-bug")
+    void aProcedureReturningMultipleResultSetsReturnsTheRowsOfEach() {
+        // Known bug (see the class description): getResultMap never calls getMoreResults, so MySQL returns the rows of
+        // the first result set only - the inactive employees of the second SELECT are dropped without an error - and
+        // HSQLDB returns none. (A Postgres function returns its sets as REFCURSOR OUT parameters instead: see
+        // cursorOutParametersAreReadIntoRowsOnPostgres.)
+        assumeFalse(isPostgres(), "Postgres returns several sets as REFCURSOR OUT parameters");
+        newEmployee("Alice", true);
+        newEmployee("Bob", false);
+        flushAndClear();
+
+        Map<?, ?> result = NativeProcedureExecutor.execute(currentSession(),
+            "{call list_active_and_inactive_employee_names()}", List.of(), Map.class);
+
+        assertEquals(List.of(List.of("Alice"), List.of("Bob")), namesPerResultSet(result), String.valueOf(result));
     }
 
     @Test
@@ -239,7 +278,8 @@ class NativeProcedureExecutorIntegrationTest extends AbstractHibernateIntegratio
     }
 
     @Test
-    void cursorOutParametersCurrentlyFailOnPostgresBecauseTheOracleCursorTypeIsRegistered() {
+    @Tag("known-bug")
+    void cursorOutParametersAreReadIntoRowsOnPostgres() {
         assumeTrue(isPostgres(), "REFCURSOR OUT parameters are a Postgres function");
         newEmployee("Alice", true);
         newEmployee("Bob", false);
@@ -248,13 +288,13 @@ class NativeProcedureExecutorIntegrationTest extends AbstractHibernateIntegratio
             new RuntimeParameter(cursorOutParam("active_names"), Map.of()),
             new RuntimeParameter(cursorOutParam("inactive_names"), Map.of()));
 
-        // Bug: JDBCUtils.getSqlTypeCode(CURSOR) always registers the Oracle cursor type code, which the Postgres
-        // driver rejects (it expects Types.REF_CURSOR). Once fixed, each OUT value should be read into a list of rows:
-        // active_names = [{name=Alice}], inactive_names = [{name=Bob}].
-        InvalidDataAccessResourceUsageException failure = assertThrows(InvalidDataAccessResourceUsageException.class,
-            () -> hibernateTemplate.execute(session ->
-                NativeProcedureExecutor.execute(session, "{call list_active_and_inactive_employee_names(?, ?)}", params, Map.class)));
-        assertTrue(failure.getMostSpecificCause().getMessage().contains("java.sql.Types=" + Types.REF_CURSOR));
+        // Known bug: JDBCUtils.getSqlTypeCode(CURSOR) always registers the Oracle cursor type code, which the Postgres
+        // driver rejects (it expects Types.REF_CURSOR).
+        Map<?, ?> result = hibernateTemplate.execute(session -> NativeProcedureExecutor.execute(session,
+            "{call list_active_and_inactive_employee_names(?, ?)}", params, Map.class));
+
+        assertEquals(List.of(List.of("Alice")), namesPerResultSet(Map.of("rows", result.get("active_names"))));
+        assertEquals(List.of(List.of("Bob")), namesPerResultSet(Map.of("rows", result.get("inactive_names"))));
     }
 
     @Test

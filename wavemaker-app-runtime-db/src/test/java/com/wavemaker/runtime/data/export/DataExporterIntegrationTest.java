@@ -21,19 +21,16 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
-import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.hibernate.query.Query;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import com.wavemaker.commons.WMRuntimeException;
 import com.wavemaker.runtime.commons.file.model.ExportType;
 import com.wavemaker.runtime.data.export.hqlquery.HqlQueryExtractor;
 import com.wavemaker.runtime.data.support.AbstractHibernateIntegrationTest;
 import com.wavemaker.runtime.data.support.entity.Employee;
 import com.wavemaker.runtime.data.support.entity.TypedRecord;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -235,26 +232,31 @@ class DataExporterIntegrationTest extends AbstractHibernateIntegrationTest {
     }
 
     @Test
-    void exportingAllFieldsWithADateValueCurrentlyCrashes() {
-        // Bug: with no field selection every field is exported, and a LocalDate is expanded like a relationship
+    @Tag("known-bug")
+    void exportingAllFieldsWithADateValueWritesTheDate() {
+        // Known bug: with no field selection every field is exported, and a LocalDate is expanded like a relationship
         // into its internal fields (see DataExporterRelationshipIntegrationTest). Reading the first of those,
-        // serialVersionUID, has no getter, so a row whose date is set fails. Enum fields hit the same problem.
+        // serialVersionUID, has no getter, so a row whose date is set fails with a NullPointerException. Enum fields
+        // hit the same problem.
         Employee employee = new Employee();
         employee.setName("Alice");
         employee.setHireDate(LocalDate.of(2024, 3, 15));
         currentSession().persist(employee);
         currentSession().flush();
 
-        WMRuntimeException failure = assertThrows(WMRuntimeException.class, () -> DataExporter.export(
-            extractorOver("from Employee e"), new ExportOptions(ExportType.CSV), Employee.class,
-            new ByteArrayOutputStream()));
-        assertInstanceOf(NullPointerException.class, ExceptionUtils.getRootCause(failure));
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        DataExporter.export(extractorOver("from Employee e"), new ExportOptions(ExportType.CSV), Employee.class,
+            outputStream);
+
+        String dataRow = csvLines(outputStream).get(1);
+        assertTrue(dataRow.contains("Alice") && dataRow.contains("2024-03-15"), dataRow);
     }
 
     @Test
-    void aLargeNumberIsCurrentlyWrittenInScientificNotationInCsv() throws IOException {
-        // Bug: numbers are written to the workbook as a double, and the CSV conversion formats them with Excel's
-        // "General" format, which switches to scientific notation past 11 characters, losing the digits.
+    @Tag("known-bug")
+    void aLargeNumberIsWrittenWithAllItsDigitsInCsv() throws IOException {
+        // Known bug: numbers are written to the workbook as a double, and the CSV conversion formats them with Excel's
+        // "General" format, which switches to scientific notation past 11 characters (1.23457E+11), losing the digits.
         Employee employee = new Employee();
         employee.setName("Alice");
         employee.setSalary(new BigDecimal("123456789012.34"));
@@ -265,7 +267,7 @@ class DataExporterIntegrationTest extends AbstractHibernateIntegrationTest {
         DataExporter.export(extractorOver("from Employee e"), optionsWithFields(ExportType.CSV, "salary"),
             Employee.class, outputStream);
 
-        assertEquals(List.of("Salary", "1.23457E+11"), csvLines(outputStream));
+        assertEquals(List.of("Salary", "123456789012.34"), csvLines(outputStream));
     }
 
     @Test
