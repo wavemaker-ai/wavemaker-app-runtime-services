@@ -11,9 +11,11 @@ import java.util.Map;
 import javax.sql.DataSource;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TransactionRequiredException;
 
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -122,6 +124,14 @@ public class DataServiceBeansRegistrarTest {
             otherTemplate.save(widget);
             otherTemplate.flush();
         }));
+    }
+
+    @Test
+    public void namedQueriesAreNotCheckedWhenTheSessionFactoryStarts() {
+        start(Map.of());
+        SessionFactoryImplementor sessionFactory = context.getBean("svc1SessionFactory", EntityManagerFactory.class).unwrap(SessionFactoryImplementor.class);
+        assertFalse(sessionFactory.getSessionFactoryOptions().isNamedQueryStartupCheckingEnabled(),
+            "one named query that Hibernate 7 rejects must not stop the data service from starting");
     }
 
     @Test
