@@ -14,6 +14,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TransactionRequiredException;
 
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -167,6 +168,18 @@ public class DataServiceBeansRegistrarTest {
     public void usesTheSqlServerTypeHelperForSqlServer() {
         start(Map.of("db.svc1.dbType", "SQLServer"));
         assertTrue(context.getBean("svc1WMQLTypeHelper", WMQLTypeHelper.class) instanceof WMQLSqlServerTypeHelper);
+    }
+
+    @Test
+    public void limitsTheFetchDepthToTwoForMySqlAsTheMySqlDialectOfHibernate5Did() {
+        start(Map.of("db.svc1.dbType", "MySQL"));
+        assertEquals(2, context.getBean("svc1SessionFactory", SessionFactory.class).getSessionFactoryOptions().getMaximumFetchDepth());
+    }
+
+    @Test
+    public void setsNoFetchDepthForOtherDatabases() {
+        start(Map.of());
+        assertNull(context.getBean("svc1SessionFactory", SessionFactory.class).getSessionFactoryOptions().getMaximumFetchDepth());
     }
 
     @Test

@@ -190,6 +190,12 @@ public class DataServiceBeansRegistrar implements BeanDefinitionRegistryPostProc
         // naming of Hibernate 5, so hibernate_sequence is still used. "single" is not used, as it fails when an entity has a
         // @SequenceGenerator with a name and no sequenceName, which Hibernate 5 gave a sequence named after the generator.
         properties.setProperty("hibernate.id.db_structure_naming_strategy", "legacy");
+        // The MySQLDialect of Hibernate 5 set hibernate.max_fetch_depth to 2; from Hibernate 7.4 it sets no limit. Studio generates
+        // relations as EAGER, so without the limit a whole chain of them is join fetched in one select, which can exceed MySQL's limit
+        // of 61 tables in a join. 2 keeps the fetching of Hibernate 5: deeper relations are loaded by further selects.
+        if (isDbType(serviceId, DBType.MYSQL)) {
+            properties.setProperty("hibernate.max_fetch_depth", "2");
+        }
 
         registerIfAbsent(registry, serviceId + "HibernateProperties",
             BeanDefinitionBuilder.genericBeanDefinition(HibernatePropertiesFactoryBean.class)
@@ -255,18 +261,18 @@ public class DataServiceBeansRegistrar implements BeanDefinitionRegistryPostProc
     }
 
     private void registerTypeHelper(BeanDefinitionRegistry registry, String serviceId) {
-        Class<?> typeHelper = isSqlServer(serviceId) ? WMQLSqlServerTypeHelper.class : WMQLDefaultTypeHelper.class;
+        Class<?> typeHelper = isDbType(serviceId, DBType.SQL_SERVER) ? WMQLSqlServerTypeHelper.class : WMQLDefaultTypeHelper.class;
         registerIfAbsent(registry, serviceId + "WMQLTypeHelper",
             BeanDefinitionBuilder.genericBeanDefinition(typeHelper).setLazyInit(false).getBeanDefinition());
     }
 
-    private boolean isSqlServer(String serviceId) {
+    private boolean isDbType(String serviceId, DBType type) {
         String dbType = environment.getProperty(property(serviceId, "dbType"));
         if (StringUtils.hasText(dbType)) {
-            return DBType.fromValue(dbType) == DBType.SQL_SERVER || "SQL_SERVER".equalsIgnoreCase(dbType);
+            return DBType.fromValue(dbType) == type || type.name().equalsIgnoreCase(dbType);
         }
         String url = environment.getProperty(property(serviceId, "url"));
-        return StringUtils.hasText(url) && DBUtils.getDBTypeByUrl(url) == DBType.SQL_SERVER;
+        return StringUtils.hasText(url) && DBUtils.getDBTypeByUrl(url) == type;
     }
 
     private void registerExecutors(BeanDefinitionRegistry registry, String serviceId) {
