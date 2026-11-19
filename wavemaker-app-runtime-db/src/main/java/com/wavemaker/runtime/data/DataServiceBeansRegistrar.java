@@ -232,6 +232,11 @@ public class DataServiceBeansRegistrar implements BeanDefinitionRegistryPostProc
         if (!historyEntities) {
             // the named queries of the data service
             jpaProperties.put("hibernate.hbm_xml_files", serviceId + "-queries.hbm.xml");
+            // Hibernate 7 checks every named query when the session factory starts, and parses HQL more strictly than Hibernate 5 did, so
+            // one query it rejects stops the whole data service. Set db.<serviceId>.namedQueryStartupCheck=false to report
+            // such a query when it is called instead. The default is true, the Hibernate default.
+            jpaProperties.put("hibernate.query.startup_check",
+                String.valueOf(environment.getProperty(property(serviceId, "namedQueryStartupCheck"), Boolean.class, true)));
         }
         return BeanDefinitionBuilder.genericBeanDefinition(LocalContainerEntityManagerFactoryBean.class)
             .addPropertyReference("dataSource", serviceId + "DataSource")
