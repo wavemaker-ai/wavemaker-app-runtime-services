@@ -41,9 +41,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * {@link com.wavemaker.runtime.data.dao.procedure.parameters.RuntimeParameter}, never
  * {@link com.wavemaker.runtime.data.dao.procedure.parameters.TestParameter} - that wiring, and the
  * {@code DesignServiceResponse} construction, would live in {@code ProcedureDesignService}/
- * {@code ProcedureDesignServiceImpl}, which are literal 0-byte empty files in this codebase (confirmed via
- * {@code wc -l}) - the same dead-file finding already documented for spec scenario
- * "design-proc-test-out-params" in the Design-time Services test coverage. There is no code path anywhere to
+ * {@code ProcedureDesignServiceImpl}, which do not exist in this codebase - the same finding already
+ * documented for spec scenario "design-proc-test-out-params" in the Design-time Services test coverage. There is no code path anywhere to
  * test.
  */
 class WMProcedureExecutorImplIntegrationTest extends AbstractHibernateIntegrationTest {
