@@ -52,6 +52,8 @@ import com.wavemaker.runtime.data.dao.procedure.WMProcedureExecutorImpl;
 import com.wavemaker.runtime.data.dao.query.WMQueryExecutorImpl;
 import com.wavemaker.runtime.data.dao.query.types.wmql.WMQLDefaultTypeHelper;
 import com.wavemaker.runtime.data.dao.query.types.wmql.WMQLSqlServerTypeHelper;
+import com.wavemaker.runtime.data.dao.util.HqlQueries;
+import com.wavemaker.runtime.data.dao.util.LegacyHqlMode;
 import com.wavemaker.runtime.data.datasource.WMDataSource;
 import com.wavemaker.runtime.data.interceptors.WMEntityInterceptor;
 import com.wavemaker.runtime.data.model.TemporalHistoryEntity;
@@ -228,6 +230,11 @@ public class DataServiceBeansRegistrar implements BeanDefinitionRegistryPostProc
             .addConstructorArgValue(historyEntities)
             .getBeanDefinition());
         ManagedMap<String, Object> jpaProperties = new ManagedMap<>();
+        // The queries of a data service that has queries written for Hibernate 5 are rewritten for Hibernate 7 when they are created,
+        // see HqlQueries. The upgrade of a project asks for it for such a data service.
+        if (environment.getProperty(property(serviceId, "legacyHqlCompatibility"), Boolean.class, false)) {
+            jpaProperties.put(HqlQueries.LEGACY_HQL, new LegacyHqlMode());
+        }
         jpaProperties.put("hibernate.session_factory.interceptor", new RuntimeBeanReference(serviceId + "EntityInterceptor"));
         if (!historyEntities) {
             // the named queries of the data service

@@ -22,6 +22,7 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.query.Query;
 import org.springframework.data.domain.Pageable;
 
+import com.wavemaker.runtime.data.dao.util.HqlQueries;
 import com.wavemaker.runtime.data.dao.util.QueryHelper;
 import com.wavemaker.runtime.data.filter.WMQueryInfo;
 import com.wavemaker.runtime.data.model.queries.RuntimeQuery;
@@ -121,7 +122,7 @@ public class RuntimeQueryProvider<R> implements QueryProvider<R>, PaginatedQuery
             hibernateQuery = session.createNativeQuery(queryString);
             Transformers.aliasToMappedClassOptional(returnType).ifPresent(hibernateQuery::setTupleTransformer);
         } else {
-            hibernateQuery = session.createQuery(queryString);
+            hibernateQuery = HqlQueries.create(session, queryString);
             if (QueryHelper.hasReturnAliases(hibernateQuery)) {
                 Transformers.aliasToMappedClassOptional(returnType).ifPresent(hibernateQuery::setTupleTransformer);
             }

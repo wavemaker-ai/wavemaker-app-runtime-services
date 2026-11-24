@@ -28,6 +28,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
+import com.wavemaker.runtime.data.dao.util.HqlQueries;
 import com.wavemaker.runtime.data.dao.util.QueryHelper;
 import com.wavemaker.runtime.data.transform.Transformers;
 import com.wavemaker.runtime.data.transform.WMResultTransformer;
@@ -94,9 +95,9 @@ public class SessionBackedQueryProvider<R> implements QueryProvider<R>, Paginate
         final Query<T> query;
 
         if (isMappedType(type)) {
-            query = session.createNamedQuery(name, type);
+            query = HqlQueries.createNamed(session, name, type);
         } else {
-            query = session.createNamedQuery(name);
+            query = HqlQueries.createNamed(session, name);
             Transformers.aliasToMappedClassOptional(type).ifPresent(query::setTupleTransformer);
         }
 
@@ -113,9 +114,9 @@ public class SessionBackedQueryProvider<R> implements QueryProvider<R>, Paginate
                 .applySortingForHqlQuery(repository.getSqmQueryMemento(name).getHqlString(), sort,
                     transformer);
             if (isMappedType(responseType)) {
-                query = session.createQuery(sortedQuery, responseType);
+                query = HqlQueries.create(session, sortedQuery, responseType);
             } else {
-                query = session.createQuery(sortedQuery).setTupleTransformer(transformer);
+                query = HqlQueries.create(session, sortedQuery).setTupleTransformer(transformer);
 
             }
         } else if (repository.getNativeQueryMemento(name) != null) {

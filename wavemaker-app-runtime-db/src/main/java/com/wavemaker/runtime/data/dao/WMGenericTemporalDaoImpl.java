@@ -39,6 +39,7 @@ import com.wavemaker.runtime.data.annotations.TableTemporal;
 import com.wavemaker.runtime.data.dao.generators.TemporalQueryGenerator;
 import com.wavemaker.runtime.data.dao.query.types.RuntimeParameterTypeResolver;
 import com.wavemaker.runtime.data.dao.query.types.wmql.WMQLTypeHelper;
+import com.wavemaker.runtime.data.dao.util.HqlQueries;
 import com.wavemaker.runtime.data.dao.util.PageUtils;
 import com.wavemaker.runtime.data.dao.util.ParametersConfigurator;
 import com.wavemaker.runtime.data.filter.WMQueryInfo;
@@ -205,7 +206,7 @@ public class WMGenericTemporalDaoImpl<E extends Serializable, I extends Serializ
 
     private int executeUpdateDeleteQuery(final WMQueryInfo queryInfo) {
         return getHistoryTemplate().execute(session -> {
-            final Query<?> query = session.createQuery(queryInfo.getQuery());
+            final Query<?> query = HqlQueries.create(session, queryInfo.getQuery());
             ParametersConfigurator.configure(query, queryInfo.getParameterValueMap(getWMQLTypeHelper()),
                 new RuntimeParameterTypeResolver(queryInfo.getParameters(), HibernateUtils.getTypeConfiguration(session), getWMQLTypeHelper()));
             return query.executeUpdate();

@@ -150,7 +150,7 @@ public class QueryHelper {
     }
 
     public static Query createQuery(final Session session, final boolean isNative, final String query) {
-        return (isNative) ? session.createNativeQuery(query) : session.createQuery(query);
+        return (isNative) ? session.createNativeQuery(query) : HqlQueries.create(session, query);
     }
 
     public static Long getQueryResultCount(WMQueryInfo wmQueryInfo, boolean isNative, Session session, WMQLTypeHelper wmqlTypeHelper) {
@@ -174,7 +174,7 @@ public class QueryHelper {
 
     public static Long executeCountQuery(
         final Session session, final boolean isNative, final String strQuery, final WMQueryInfo wmQueryInfo, WMQLTypeHelper wmqlTypeHelper) {
-        Query<Integer> query = isNative ? session.createNativeQuery(strQuery) : session.createQuery(strQuery);
+        Query<Integer> query = isNative ? session.createNativeQuery(strQuery) : HqlQueries.create(session, strQuery);
         ParametersConfigurator.configure(query, wmQueryInfo.getParameterValueMap(wmqlTypeHelper),
             new RuntimeParameterTypeResolver(wmQueryInfo.getParameters(), HibernateUtils.getTypeConfiguration(session), wmqlTypeHelper));
         Object result = query.uniqueResult();
@@ -272,7 +272,7 @@ public class QueryHelper {
     }
 
     public static Query createHQLQuery(String queryString, Map<String, Object> params, final Session session) {
-        Query hqlQuery = session.createQuery(queryString);
+        Query hqlQuery = HqlQueries.create(session, queryString);
         QueryHelper.setResultTransformer(hqlQuery, Map.class);
         ParametersConfigurator.configure(hqlQuery, params);
         return hqlQuery;

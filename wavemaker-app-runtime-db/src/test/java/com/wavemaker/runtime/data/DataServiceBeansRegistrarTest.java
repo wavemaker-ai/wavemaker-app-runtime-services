@@ -35,6 +35,8 @@ import com.wavemaker.runtime.data.dao.WMSessionTemplate;
 import com.wavemaker.runtime.data.dao.query.types.wmql.WMQLDefaultTypeHelper;
 import com.wavemaker.runtime.data.dao.query.types.wmql.WMQLSqlServerTypeHelper;
 import com.wavemaker.runtime.data.dao.query.types.wmql.WMQLTypeHelper;
+import com.wavemaker.runtime.data.dao.util.HqlQueries;
+import com.wavemaker.runtime.data.dao.util.LegacyHqlMode;
 import com.wavemaker.runtime.data.regsvc.AutoWidget;
 import com.wavemaker.runtime.data.regsvc.SequenceWidget;
 import com.wavemaker.runtime.data.regsvc.StudioSequenceWidget;
@@ -43,6 +45,7 @@ import com.wavemaker.runtime.data.regsvc.service.WidgetService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -131,6 +134,17 @@ public class DataServiceBeansRegistrarTest {
         start(Map.of());
         SessionFactoryImplementor sessionFactory = context.getBean("svc1SessionFactory", EntityManagerFactory.class).unwrap(SessionFactoryImplementor.class);
         assertTrue(sessionFactory.getSessionFactoryOptions().isNamedQueryStartupCheckingEnabled());
+    }
+
+    @Test
+    public void legacyHqlCompatibilityIsOffByDefaultAndCanBeSwitchedOn() {
+        start(Map.of());
+        SessionFactoryImplementor sessionFactory = context.getBean("svc1SessionFactory", EntityManagerFactory.class).unwrap(SessionFactoryImplementor.class);
+        assertNull(sessionFactory.getProperties().get(HqlQueries.LEGACY_HQL));
+        context.close();
+        start(Map.of("db.svc1.legacyHqlCompatibility", "true"));
+        sessionFactory = context.getBean("svc1SessionFactory", EntityManagerFactory.class).unwrap(SessionFactoryImplementor.class);
+        assertInstanceOf(LegacyHqlMode.class, sessionFactory.getProperties().get(HqlQueries.LEGACY_HQL));
     }
 
     @Test

@@ -18,6 +18,8 @@ import org.hibernate.Session;
 import org.hibernate.query.Query;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import com.wavemaker.runtime.data.dao.util.HqlQueries;
+
 /**
  * {@link DatabaseQueryExecutor} for HQL queries. See {@link DefaultDatabaseQueryExecutorFactory}.
  */
@@ -29,6 +31,6 @@ public class HqlQueryExecutor extends AbstractDatabaseQueryExecutor {
 
     @Override
     protected Query<?> createQuery(final Session session, final String query) {
-        return session.createQuery(query);
+        return HqlQueries.create(session, query);
     }
 }

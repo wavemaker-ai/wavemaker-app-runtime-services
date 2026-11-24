@@ -34,6 +34,8 @@ import org.springframework.transaction.support.DefaultTransactionDefinition;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
+import com.wavemaker.runtime.data.dao.util.HqlQueries;
+import com.wavemaker.runtime.data.dao.util.LegacyHqlMode;
 import com.wavemaker.runtime.data.dialect.WMHSQLDialect;
 import com.wavemaker.runtime.data.dialect.WMPostgresSQLDialect;
 
@@ -95,6 +97,8 @@ public abstract class AbstractHibernateIntegrationTest {
         // DataServiceBeansRegistrar loads that file.
         factoryBean.getJpaPropertyMap().put("hibernate.hbm_xml_files",
             "studio-dml-queries.hbm.xml,studio-select-queries.hbm.xml");
+        // The queries are created through HqlQueries, which rewrites them only for a data service that asks for it.
+        factoryBean.getJpaPropertyMap().put(HqlQueries.LEGACY_HQL, new LegacyHqlMode());
         // Only records; every statement still reaches the database unchanged.
         sqlRecorder = new SqlRecorder();
         factoryBean.getJpaPropertyMap().put(AvailableSettings.STATEMENT_INSPECTOR, sqlRecorder);
