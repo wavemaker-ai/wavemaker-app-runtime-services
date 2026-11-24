@@ -15,6 +15,8 @@
 package com.wavemaker.runtime.security.provider.openid;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -55,8 +57,16 @@ public class OpenIdAuthenticationEntryPoint implements SSOEntryPoint {
 
     private String createRedirectUrl(HttpServletRequest request) {
         StringBuilder stringBuilder = new StringBuilder(HttpRequestUtils.getApplicationBaseUrl(request)).append("/auth/oauth2/").append(getProviderId(request));
-        return StringUtils.isNotEmpty(request.getParameter(OpenIdConstants.REDIRECT_PAGE)) ? stringBuilder.append("?redirectPage=").append(request.getParameter(
-            OpenIdConstants.REDIRECT_PAGE)).toString() : stringBuilder.toString();
+        String separator = "?";
+        if (StringUtils.isNotEmpty(request.getParameter(OpenIdConstants.REDIRECT_PAGE))) {
+            stringBuilder.append(separator).append("redirectPage=").append(request.getParameter(OpenIdConstants.REDIRECT_PAGE));
+            separator = "&";
+        }
+        String pageParams = request.getParameter("pageParams");
+        if (StringUtils.isNotEmpty(pageParams)) {
+            stringBuilder.append(separator).append("pageParams=").append(URLEncoder.encode(pageParams, StandardCharsets.UTF_8));
+        }
+        return stringBuilder.toString();
     }
 
     public String getProviderId() {

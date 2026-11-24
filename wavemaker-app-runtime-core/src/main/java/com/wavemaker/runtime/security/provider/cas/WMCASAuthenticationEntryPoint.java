@@ -17,6 +17,7 @@ package com.wavemaker.runtime.security.provider.cas;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -54,13 +55,19 @@ public class WMCASAuthenticationEntryPoint extends SpringCasAuthenticationEntryP
         }
 
         String service = this.serviceProperties.getService();
+        String separator = "?";
         String redirectToPage = request.getParameter("redirectPage");
         if (StringUtils.isNotEmpty(redirectToPage)) {
             try {
-                service = service + "?redirectPage=" + URLEncoder.encode(redirectToPage, "UTF-8");
+                service = service + separator + "redirectPage=" + URLEncoder.encode(redirectToPage, "UTF-8");
+                separator = "&";
             } catch (UnsupportedEncodingException e) {
                 throw new WMRuntimeException(MessageResource.create("com.wavemaker.runtime.could.not.encode.redirectpage"), e);
             }
+        }
+        String pageParams = request.getParameter("pageParams");
+        if (StringUtils.isNotEmpty(pageParams)) {
+            service = service + separator + "pageParams=" + URLEncoder.encode(pageParams, StandardCharsets.UTF_8);
         }
         return WebUtils.constructServiceUrl(request, response, service, null, this.serviceProperties.getServiceParameter(),
             this.serviceProperties.getArtifactParameter(), true);

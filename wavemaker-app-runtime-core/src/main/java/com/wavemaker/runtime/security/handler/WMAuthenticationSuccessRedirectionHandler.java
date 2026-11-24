@@ -15,6 +15,8 @@
 package com.wavemaker.runtime.security.handler;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Map;
 
 import jakarta.servlet.ServletException;
@@ -26,9 +28,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 
 import com.wavemaker.commons.auth.oauth2.OAuth2Helper;
-import com.wavemaker.runtime.security.provider.openid.OpenIdConstants;
 import com.wavemaker.commons.util.HttpRequestUtils;
 import com.wavemaker.runtime.security.WMAuthentication;
+import com.wavemaker.runtime.security.provider.openid.OpenIdConstants;
 
 public class WMAuthenticationSuccessRedirectionHandler extends SavedRequestAwareAuthenticationSuccessHandler implements WMAuthenticationRedirectionHandler {
 
@@ -36,16 +38,27 @@ public class WMAuthenticationSuccessRedirectionHandler extends SavedRequestAware
     protected String determineTargetUrl(final HttpServletRequest request, final HttpServletResponse response) {
         String targetUrl = super.determineTargetUrl(request, response);
         String redirectPage = request.getParameter("redirectPage");
+        String pageParams = request.getParameter("pageParams");
 
         if (StringUtils.isEmpty(redirectPage) && StringUtils.isNotEmpty(request.getParameter(OpenIdConstants.STATE))) {
             Map<String, String> scope = OAuth2Helper.getStateObject(request.getParameter(OpenIdConstants.STATE));
             if (scope.get(OpenIdConstants.REDIRECT_PAGE) != null) {
                 redirectPage = scope.get(OpenIdConstants.REDIRECT_PAGE);
             }
+            if (scope.get("pageParams") != null) {
+                pageParams = scope.get("pageParams");
+            }
         }
         if (StringUtils.isNotEmpty(redirectPage) && StringUtils.isNotEmpty(targetUrl) && !StringUtils
             .containsAny(targetUrl, '#', '?') && StringUtils.endsWith(targetUrl, "/")) {
             targetUrl += "#" + redirectPage;
+            if (StringUtils.isNotEmpty(pageParams)) {
+                try {
+                    targetUrl += "?" + new String(Base64.getDecoder().decode(pageParams), StandardCharsets.UTF_8);
+                } catch (IllegalArgumentException e) {
+                    logger.warn("Ignoring pageParams as it is not a valid base64 value", e);
+                }
+            }
         }
         return targetUrl;
     }
