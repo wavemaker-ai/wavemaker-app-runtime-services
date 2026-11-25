@@ -14,60 +14,18 @@
  ******************************************************************************/
 package com.wavemaker.runtime.data.util;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assertions;
-
-import static org.junit.jupiter.api.Assertions.*;
-
-import com.wavemaker.runtime.data.model.CustomProcedureParam;
-import com.wavemaker.runtime.data.model.procedures.ProcedureParameterType;
 
 /**
  * Created by anitha on 2/11/15.
  */
 
 public class ProceduresUtilsTest {
-
-    @Test
-    public void hasOutParamTest() {
-        ProceduresUtils p = new ProceduresUtils();
-        CustomProcedureParam cmp1 = new CustomProcedureParam("example", p, ProcedureParameterType.OUT, "int");
-        CustomProcedureParam cmp2 = new CustomProcedureParam("Sample", p, ProcedureParameterType.IN, "int");
-        CustomProcedureParam cmp3 = new CustomProcedureParam("test", p, ProcedureParameterType.IN_OUT, "int");
-        CustomProcedureParam cmp4 = new CustomProcedureParam("Checking", p, ProcedureParameterType.IN, "int");
-        List<CustomProcedureParam> customProcedureParamList = new ArrayList<>();
-        List<CustomProcedureParam> customProcedureParamList1 = new ArrayList<>();
-        List<CustomProcedureParam> customProcedureParamList2 = new ArrayList<>();
-        customProcedureParamList.add(cmp1);
-        customProcedureParamList.add(cmp2);
-        customProcedureParamList1.add(cmp2);
-        customProcedureParamList1.add(cmp4);
-        customProcedureParamList2.add(cmp3);
-        Assertions.assertTrue(ProceduresUtils.hasOutParam(customProcedureParamList));
-        Assertions.assertFalse(ProceduresUtils.hasOutParam(customProcedureParamList1));
-        Assertions.assertTrue(ProceduresUtils.hasOutParam(customProcedureParamList2));
-        Assertions.assertTrue(ProceduresUtils.hasOutParam(customProcedureParamList));
-        Assertions.assertFalse(ProceduresUtils.hasOutParam(customProcedureParamList1));
-
-    }
-
-    @Test
-    public void hasOutParamTypeTest() {
-        ProceduresUtils p = new ProceduresUtils();
-        CustomProcedureParam cmp1 = new CustomProcedureParam("example", p, ProcedureParameterType.OUT, "int");
-        Assertions.assertTrue(cmp1.getProcedureParamType().isOutParam());
-        CustomProcedureParam cmp2 = new CustomProcedureParam("sample", p, ProcedureParameterType.IN, "int");
-        Assertions.assertFalse(cmp2.getProcedureParamType().isOutParam());
-        CustomProcedureParam cmp3 = new CustomProcedureParam("example", p, ProcedureParameterType.IN_OUT, "int");
-        Assertions.assertTrue(cmp3.getProcedureParamType().isOutParam());
-
-    }
 
     @Test
     public void jdbcComplianceProcedure() {

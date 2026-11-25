@@ -20,7 +20,6 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.wavemaker.runtime.data.model.CustomProcedureParam;
 import com.wavemaker.runtime.data.model.procedures.ProcedureParameter;
 
 /**
@@ -31,15 +30,6 @@ public class ProceduresUtils {
     private static final String PARAM = "{param}";
     private static final String PROCEDURE_PARAM_PATTERN = "(\\:" + PARAM + ")([\\s*,]|[\\s*|,]|[\\s*\\)?]|[\\s*|\\)?]|$)";
     private static final String PROCEDURE_PARAM_REPLACE_STRING = "?";
-
-    public static boolean hasOutParam(List<CustomProcedureParam> customProcedureParams) {
-        for (CustomProcedureParam customProcedureParam : customProcedureParams) {
-            if (customProcedureParam.getProcedureParamType().isOutParam()) {
-                return true;
-            }
-        }
-        return false;
-    }
 
     public static String jdbcComplianceProcedure(String procedureStr, List<ProcedureParameter> params) {
         Set<String> names = new HashSet<>();
