@@ -56,6 +56,8 @@ dependencies {
     testImplementation(appDependenciesLibs.jakarta.servlet.api)
     testImplementation(appDependenciesLibs.jdbc.driver.postgresql)
     testImplementation(appDependenciesLibs.test.testcontainers.postgresql)
+    testImplementation(appDependenciesLibs.test.spring.test)
+    testImplementation(appDependenciesLibs.spring.webmvc)
 
     //TODO: To support DB2 implementation, the custom code needs to be updated as per the new hibernate library code
     /*runtimeLibDependencies(appDependenciesLibs.hibernate.core) {

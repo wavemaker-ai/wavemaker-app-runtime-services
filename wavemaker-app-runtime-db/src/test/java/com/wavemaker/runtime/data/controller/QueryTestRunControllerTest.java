@@ -20,9 +20,9 @@ import com.wavemaker.runtime.data.support.TestReflectionUtils;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
- * Covers "design-query-http-endpoint" from the runtime-db use-case spec. This module has no Spring MVC test
- * infrastructure (no MockMvc, no spring-test) and this codebase never uses Mockito, so rather than a real HTTP
- * round trip, this calls each controller method directly with a hand-written {@link QueryDesignService} stub
+ * Covers the delegation part of "design-query-http-endpoint" from the runtime-db use-case spec; the HTTP round
+ * trip is in {@link QueryTestRunControllerHttpIntegrationTest}. This codebase never uses Mockito, so
+ * this calls each controller method directly with a hand-written {@link QueryDesignService} stub
  * (recording what it was called with, returning a canned response) wired in via
  * {@link TestReflectionUtils#setField} in place of the {@code @Autowired} field - verifying the controller
  * really does delegate, with the arguments it was given, and returns exactly what the service returned.

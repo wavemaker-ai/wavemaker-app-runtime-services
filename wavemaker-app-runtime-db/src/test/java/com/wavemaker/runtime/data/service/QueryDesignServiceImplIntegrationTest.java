@@ -15,6 +15,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.hibernate.QueryException;
+import org.hibernate.exception.SQLGrammarException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -27,6 +30,7 @@ import org.springframework.transaction.support.DefaultTransactionDefinition;
 import com.wavemaker.commons.WMRuntimeException;
 import com.wavemaker.runtime.commons.WMAppContext;
 import com.wavemaker.runtime.data.dao.query.WMQueryExecutorImpl;
+import com.wavemaker.runtime.data.exception.InvalidQueryException;
 import com.wavemaker.runtime.data.model.DesignServiceResponse;
 import com.wavemaker.runtime.data.model.JavaType;
 import com.wavemaker.runtime.data.model.ReferenceType;
@@ -40,6 +44,7 @@ import com.wavemaker.runtime.data.support.entity.Employee;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -59,12 +64,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * collaborators wired to this harness's own {@code SessionFactory}/{@code WMSessionTemplate} - the same pattern
  * used in {@code datasource/WMDataSourceTest} for a similar Spring-only class.
  *
- * <p><b>Real behavior turned out to differ from the spec's "design-query-syntax-error" scenario:</b> the spec
- * assumes {@code QueryDesignServiceImpl} catches a query parse exception and returns a structured error
- * response instead of propagating it. Reading the real method shows no such try/catch anywhere in
- * {@code testRunQuery}/{@code _runQuery}/{@code AbstractDesignService.executeInTransaction} - a malformed HQL
- * string simply propagates as whatever exception Hibernate's parser throws. The test below asserts that real,
- * unhandled-propagation behavior instead of the spec's assumed graceful handling.
+ * <p>For the "design-query-syntax-error" scenario, {@code QueryDesignServiceImpl} rethrows a query that Hibernate
+ * or the database rejects as an {@code InvalidQueryException} with the message of Hibernate or of the database;
+ * {@code DbExceptionResolver} turns it into the error response.
  */
 class QueryDesignServiceImplIntegrationTest extends AbstractHibernateIntegrationTest {
 
@@ -123,11 +125,26 @@ class QueryDesignServiceImplIntegrationTest extends AbstractHibernateIntegration
     }
 
     @Test
-    void testRunQueryWithASyntaxErrorPropagatesTheParseExceptionRatherThanReturningAStructuredError() {
+    void testRunQueryWithASyntaxErrorThrowsInvalidQueryExceptionWithTheMessageOfHibernate() {
         QueryDesignServiceImpl service = new QueryDesignServiceImpl();
         RuntimeQuery invalidQuery = hqlRuntimeQuery("from Employee where where where");
 
-        assertThrows(Exception.class, () -> service.testRunQuery(SERVICE_ID, invalidQuery, PageRequest.of(0, 10)));
+        InvalidQueryException exception = assertThrows(InvalidQueryException.class,
+            () -> service.testRunQuery(SERVICE_ID, invalidQuery, PageRequest.of(0, 10)));
+
+        QueryException rejection = ExceptionUtils.throwableOfType(exception, QueryException.class);
+        assertNotNull(rejection);
+        assertEquals(rejection.getMessage(), exception.getMessage());
+        assertTrue(exception.getMessage().contains("from Employee where where where"), exception.getMessage());
+    }
+
+    @Test
+    void executeQueryWithASyntaxErrorThrowsInvalidQueryException() {
+        QueryDesignServiceImpl service = new QueryDesignServiceImpl();
+        RuntimeQuery invalidQuery = hqlRuntimeQuery("from Employee where where where");
+
+        assertThrows(InvalidQueryException.class,
+            () -> service.executeQuery(SERVICE_ID, invalidQuery, PageRequest.of(0, 10)));
     }
 
     private static Employee employee(String name) {
@@ -262,6 +279,19 @@ class QueryDesignServiceImplIntegrationTest extends AbstractHibernateIntegration
         Map<?, ?> alice = (Map<?, ?>) ((Page<?>) response.getResults()).getContent().get(0);
         assertEquals("Alice", alice.get("name"));
         assertEquals(LocalDate.of(2020, 1, 15), alice.get("hireDate"));
+    }
+
+    @Test
+    void aNativeQueryTheDatabaseRejectsThrowsInvalidQueryExceptionWithTheMessageOfTheDatabase() {
+        RuntimeQuery invalidQuery = query("select * from no_such_table", true, QueryType.SELECT);
+
+        InvalidQueryException exception = assertThrows(InvalidQueryException.class,
+            () -> new QueryDesignServiceImpl().testRunQuery(SERVICE_ID, invalidQuery, PageRequest.of(0, 10)));
+
+        SQLGrammarException rejection = ExceptionUtils.throwableOfType(exception, SQLGrammarException.class);
+        assertNotNull(rejection);
+        assertEquals(rejection.getSQLException().getMessage(), exception.getMessage());
+        assertFalse(exception.getMessage().isBlank());
     }
 
     @Test

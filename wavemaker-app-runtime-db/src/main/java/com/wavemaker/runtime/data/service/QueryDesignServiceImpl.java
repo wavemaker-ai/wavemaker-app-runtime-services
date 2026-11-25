@@ -19,7 +19,10 @@ import java.util.Map;
 
 import jakarta.persistence.EntityManagerFactory;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.hibernate.QueryException;
 import org.hibernate.Session;
+import org.hibernate.exception.SQLGrammarException;
 import org.hibernate.query.Query;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -31,6 +34,7 @@ import com.wavemaker.commons.WMRuntimeException;
 import com.wavemaker.commons.util.StringTemplate;
 import com.wavemaker.runtime.commons.WMAppContext;
 import com.wavemaker.runtime.data.dao.query.WMQueryExecutor;
+import com.wavemaker.runtime.data.exception.InvalidQueryException;
 import com.wavemaker.runtime.data.model.DesignServiceResponse;
 import com.wavemaker.runtime.data.model.queries.RuntimeQuery;
 import com.wavemaker.runtime.data.model.returns.ReturnProperty;
@@ -57,19 +61,23 @@ public class QueryDesignServiceImpl extends AbstractDesignService implements Que
     @Override
     public DesignServiceResponse testRunQuery(
         final String serviceId, final RuntimeQuery query, final Pageable pageable) {
-        final Object results = _runQuery(serviceId, query, pageable);
-        List<ReturnProperty> meta;
+        try {
+            final Object results = _runQuery(serviceId, query, pageable);
+            List<ReturnProperty> meta;
 
-        if (DesignTimeServiceUtils.isDMLOrUpdateQuery(query)) {
-            meta = DesignTimeServiceUtils.getMetaForDML();
-        } else {
-            if (query.isNativeSql()) {
-                meta = extractMetaFromResults(((Page<Object>) results).getContent());
+            if (DesignTimeServiceUtils.isDMLOrUpdateQuery(query)) {
+                meta = DesignTimeServiceUtils.getMetaForDML();
             } else {
-                meta = executeInTransaction(serviceId, status -> extractMetaForHql(serviceId, query));
+                if (query.isNativeSql()) {
+                    meta = extractMetaFromResults(((Page<Object>) results).getContent());
+                } else {
+                    meta = executeInTransaction(serviceId, status -> extractMetaForHql(serviceId, query));
+                }
             }
+            return new DesignServiceResponse(results, meta);
+        } catch (RuntimeException e) {
+            throw invalidQueryOrSame(e);
         }
-        return new DesignServiceResponse(results, meta);
     }
 
     @Override
@@ -77,7 +85,28 @@ public class QueryDesignServiceImpl extends AbstractDesignService implements Que
         if (DesignTimeServiceUtils.isDMLOrUpdateQuery(query)) {
             throw new WMRuntimeException(MessageResource.create("com.wavemaker.runtime.update.query.not.allowed"));
         }
-        return _runQuery(serviceId, query, pageable);
+        try {
+            return _runQuery(serviceId, query, pageable);
+        } catch (RuntimeException e) {
+            throw invalidQueryOrSame(e);
+        }
+    }
+
+    /**
+     * Hibernate reports a query it rejects as an IllegalArgumentException with its QueryException as the cause, and
+     * SQL the database rejects as a SQLGrammarException, which Spring wraps. Such a failure becomes an
+     * InvalidQueryException with the message of Hibernate or of the database, any other one stays as it is.
+     */
+    private static RuntimeException invalidQueryOrSame(final RuntimeException e) {
+        final QueryException queryException = ExceptionUtils.throwableOfType(e, QueryException.class);
+        if (queryException != null) {
+            return new InvalidQueryException(queryException.getMessage(), e);
+        }
+        final SQLGrammarException sqlGrammarException = ExceptionUtils.throwableOfType(e, SQLGrammarException.class);
+        if (sqlGrammarException != null) {
+            return new InvalidQueryException(sqlGrammarException.getSQLException().getMessage(), e);
+        }
+        return e;
     }
 
     protected Object _runQuery(final String serviceId, final RuntimeQuery query, final Pageable pageable) {

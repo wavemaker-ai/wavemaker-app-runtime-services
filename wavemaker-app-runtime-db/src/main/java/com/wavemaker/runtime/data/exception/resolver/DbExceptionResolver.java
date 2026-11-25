@@ -31,6 +31,7 @@ import com.wavemaker.commons.MessageResourceHolder;
 import com.wavemaker.commons.WMRuntimeException;
 import com.wavemaker.runtime.data.exception.BlobContentNotFoundException;
 import com.wavemaker.runtime.data.exception.EntityNotFoundException;
+import com.wavemaker.runtime.data.exception.InvalidQueryException;
 import com.wavemaker.runtime.data.exception.QueryParameterMismatchException;
 import com.wavemaker.runtime.exception.resolver.ErrorResolution;
 import com.wavemaker.runtime.exception.resolver.ErrorResponseResolver;
@@ -56,6 +57,9 @@ public class DbExceptionResolver implements ErrorResponseResolver {
             || ex instanceof InvalidDataAccessResourceUsageException && ex.getCause() instanceof QueryException) {
             // Not using the root cause for now.
             return Optional.of(new ErrorResolution(HttpServletResponse.SC_BAD_REQUEST, MessageResource.INVALID_INPUT, INPUT_INVALID_MESSAGE));
+        } else if (ex instanceof InvalidQueryException) {
+            // thrown at design time only, its message tells the user what to correct in the query
+            return Optional.of(new ErrorResolution(HttpServletResponse.SC_BAD_REQUEST, MessageResource.INVALID_INPUT, ex.getMessage()));
         } else if (ex instanceof EntityNotFoundException || ex instanceof BlobContentNotFoundException) {
             return Optional.of(resolveWMException((WMRuntimeException) ex, MessageResource.ENTITY_NOT_FOUND));
         }
