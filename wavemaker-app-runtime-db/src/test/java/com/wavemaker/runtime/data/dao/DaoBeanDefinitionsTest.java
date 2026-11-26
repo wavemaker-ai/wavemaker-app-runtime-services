@@ -10,6 +10,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -29,6 +30,7 @@ import com.wavemaker.runtime.data.dao.query.types.wmql.WMQLDefaultTypeHelper;
 import com.wavemaker.runtime.data.dao.query.types.wmql.WMQLTypeHelper;
 import com.wavemaker.runtime.data.dao.registrar.TestChild;
 import com.wavemaker.runtime.data.dao.registrar.TestParent;
+import com.wavemaker.runtime.data.dao.registrar.TestParentDao;
 import com.wavemaker.runtime.data.expression.AttributeType;
 import com.wavemaker.runtime.data.expression.QueryFilter;
 import com.wavemaker.runtime.data.expression.Type;
@@ -181,6 +183,37 @@ public class DaoBeanDefinitionsTest {
         tx.execute(status -> childDao.create(child("c1", alpha)));
         Page<?> page = tx.execute(status -> childDao.getAssociatedObjects("alpha", "parent", "name", PageRequest.of(0, 10)));
         assertEquals(1, page.getTotalElements());
+    }
+
+    /**
+     * Custom code injects the generated DAO by its own type, as it could when the DAO was a generated class.
+     */
+    public static class DaoTypeConsumer {
+        @Autowired
+        TestParentDao parentDao;
+    }
+
+    /**
+     * Custom code injects the generic DAO of one entity without naming the bean.
+     */
+    public static class GenericDaoConsumer {
+        @Autowired
+        WMGenericDao<TestParent, Integer> parentDao;
+    }
+
+    @Test
+    public void theDaoBeanIsOfItsDaoInterfaceType() {
+        assertNotNull(context.getBean(TestParentDao.class));
+        assertNotNull(context.getBean(SERVICE_ID + ".TestParentDao", TestParentDao.class));
+        assertNotNull(context.getAutowireCapableBeanFactory().createBean(DaoTypeConsumer.class).parentDao);
+    }
+
+    @Test
+    public void theGenericDaoOfAnEntityIsInjectedWithoutAQualifier() {
+        WMGenericDao<TestParent, Integer> dao = context.getAutowireCapableBeanFactory().createBean(GenericDaoConsumer.class).parentDao;
+        tx.execute(status -> dao.create(parent("p")));
+        assertEquals(1, dao.count());
+        assertEquals(0, daoBean("TestChildDao").count());
     }
 
     @SuppressWarnings("unchecked")
