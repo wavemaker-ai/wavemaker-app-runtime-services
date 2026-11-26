@@ -12,7 +12,6 @@ import java.io.IOException;
 import java.sql.Blob;
 
 import org.hibernate.engine.jdbc.proxy.BlobProxy;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -63,7 +62,6 @@ class BlobTypeConverterTest {
         assertArrayEquals(original, (byte[]) converter.fromDbValue(BlobProxy.generateProxy(original)));
     }
 
-    @Disabled("Hibernate 7 regression: BlobJavaType reads the Blob with readAllBytes() and no longer closes its stream")
     @Test
     void fromDbValueClosesTheBlobsStreamAfterReadingIt() {
         // The spec's "conv-blob-to-bytes": the Blob's stream is closed once its bytes are read.
@@ -74,7 +72,6 @@ class BlobTypeConverterTest {
         assertTrue(stream.closed);
     }
 
-    @Disabled("Hibernate 7 regression: BlobJavaType reads the Blob with readAllBytes() and no longer closes its stream")
     @Test
     void toDbValueClosesTheBlobsStreamAfterReadingIt() {
         CloseTrackingStream stream = new CloseTrackingStream(new byte[]{1, 2, 3});

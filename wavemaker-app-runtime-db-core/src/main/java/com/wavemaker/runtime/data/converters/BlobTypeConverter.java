@@ -14,8 +14,12 @@
  ******************************************************************************/
 package com.wavemaker.runtime.data.converters;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.sql.Blob;
+import java.sql.SQLException;
 
+import org.hibernate.HibernateException;
 import org.hibernate.type.descriptor.java.BlobJavaType;
 
 /**
@@ -36,8 +40,23 @@ public class BlobTypeConverter extends HibernateBackedJavaTypeConverter {
         }
     }
 
+    /**
+     * A Blob is read into a byte[] here, not by Hibernate: Hibernate 7 reads the Blob's stream to the end but leaves it
+     * open, which keeps the stream (and for a JDBC Blob, the driver's resources behind it) until the Blob is released.
+     * Any other target type is still handed to Hibernate.
+     */
     @Override
     public Object toDbValue(final Object value, final Class<?> toType) {
-        return value instanceof Blob ? super.toDbValue(value, toType) : value;
+        if (!(value instanceof Blob blob)) {
+            return value;
+        }
+        if (toType == byte[].class) {
+            try (InputStream stream = blob.getBinaryStream()) {
+                return stream.readAllBytes();
+            } catch (SQLException | IOException e) {
+                throw new HibernateException("Unable to read the Blob into a byte[]", e);
+            }
+        }
+        return super.toDbValue(value, toType);
     }
 }
