@@ -15,6 +15,7 @@
 package com.wavemaker.runtime.data.export.util;
 
 import java.sql.Date;
+import java.time.LocalDate;
 import java.util.Optional;
 
 import org.apache.poi.ss.usermodel.Cell;
@@ -35,7 +36,10 @@ public class DataSourceExporterUtil {
     public static void setCellValue(Object data, final Cell cell, ExportCellStyles cellStyles) {
         try {
             cell.setCellStyle(cellStyles.getColumnCellStyle());
-            if (data != null) {
+            if (data instanceof LocalDate localDate) {
+                cell.setCellValue(localDate);
+                cell.setCellStyle(cellStyles.getDateCellStyle());
+            } else if (data != null) {
                 final Optional<JavaType> typeOptional = JavaTypeUtils.fromClassName(data.getClass().getCanonicalName());
                 if (typeOptional.isPresent()) {
                     switch (typeOptional.get()) {

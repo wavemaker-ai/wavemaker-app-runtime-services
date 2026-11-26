@@ -17,6 +17,7 @@ import java.util.List;
 
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -115,11 +116,11 @@ class DataExporterIntegrationTest extends AbstractHibernateIntegrationTest {
             assertEquals("Alice", nameCell.getStringCellValue());
             assertEquals(CellType.NUMERIC, salaryCell.getCellType());
             assertEquals(50000d, salaryCell.getNumericCellValue());
-            // The spec expects a date-formatted cell. Only java.util.Date values get one; a LocalDate (like
-            // LocalDateTime and Timestamp) is written as its text.
+            // A LocalDate must be written as a date-formatted cell, not as its text.
             Cell hireDateCell = dataRow.getCell(2);
-            assertEquals(CellType.STRING, hireDateCell.getCellType());
-            assertEquals("2024-03-15", hireDateCell.getStringCellValue());
+            assertEquals(CellType.NUMERIC, hireDateCell.getCellType());
+            assertTrue(DateUtil.isCellDateFormatted(hireDateCell));
+            assertEquals(LocalDate.of(2024, 3, 15), hireDateCell.getLocalDateTimeCellValue().toLocalDate());
         }
     }
 
