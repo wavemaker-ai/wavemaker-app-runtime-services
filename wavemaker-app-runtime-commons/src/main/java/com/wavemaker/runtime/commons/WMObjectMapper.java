@@ -57,7 +57,7 @@ import tools.jackson.databind.ser.FilterProvider;
 import tools.jackson.databind.ext.sql.JavaSqlDateSerializer;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.type.TypeFactory;
-import com.wavemaker.commons.json.Jackson2JsonMapper;
+import com.wavemaker.commons.json.WMJsonMapper;
 import com.wavemaker.commons.json.deserializer.HttpHeadersDeSerializer;
 import com.wavemaker.commons.json.deserializer.WMDateDeSerializer;
 import com.wavemaker.commons.json.deserializer.WMSqlDateDeSerializer;
@@ -79,7 +79,7 @@ public class WMObjectMapper extends JsonMapper {
     private volatile ObjectMapper writeMapper;
 
     protected WMObjectMapper() {
-        super(Jackson2JsonMapper.builder()
+        super(WMJsonMapper.builder()
             .enable(MapperFeature.DEFAULT_VIEW_INCLUSION)
             .addModule(new SimpleModule("WMHttpHeaders")
                 .addSerializer(HttpHeaders.class, new HttpHeadersSerializer())
@@ -283,7 +283,7 @@ public class WMObjectMapper extends JsonMapper {
         module.addDeserializer(java.sql.Date.class, new WMSqlDateDeSerializer());
         module.addDeserializer(HttpHeaders.class, new HttpHeadersDeSerializer());
 
-        return Jackson2JsonMapper.builder()
+        return WMJsonMapper.builder()
             .typeFactory(TypeFactory.createDefaultInstance().withClassLoader(WMObjectMapper.class.getClassLoader()))
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
             .enable(MapperFeature.DEFAULT_VIEW_INCLUSION)
@@ -305,7 +305,7 @@ public class WMObjectMapper extends JsonMapper {
         dateModule.addSerializer(java.sql.Date.class,
             new JavaSqlDateSerializer().withFormat(false, new SimpleDateFormat("yyyy-MM-dd")));
 
-        JsonMapper.Builder builder = Jackson2JsonMapper.builder()
+        JsonMapper.Builder builder = WMJsonMapper.builder()
             .typeFactory(TypeFactory.createDefaultInstance().withClassLoader(WMObjectMapper.class.getClassLoader()))
             .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS)
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
