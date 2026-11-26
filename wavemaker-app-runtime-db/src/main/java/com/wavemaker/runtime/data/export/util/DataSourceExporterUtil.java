@@ -18,7 +18,6 @@ import java.sql.Date;
 import java.util.Optional;
 
 import org.apache.poi.ss.usermodel.Cell;
-import org.apache.poi.ss.usermodel.CellType;
 import com.wavemaker.runtime.data.converters.JavaTypeConverters;
 import com.wavemaker.runtime.data.export.ExportCellStyles;
 import com.wavemaker.runtime.data.model.JavaType;
@@ -54,7 +53,6 @@ public class DataSourceExporterUtil {
                         case DOUBLE:
                         case FLOAT:
                         case BIG_DECIMAL:
-                            cell.setCellType(CellType.NUMERIC);
                             cell.setCellValue((double) JavaTypeConverters.get(JavaType.DOUBLE).fromString(data.toString()));
                             break;
                         default:
