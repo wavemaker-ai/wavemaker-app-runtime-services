@@ -57,7 +57,7 @@ import tools.jackson.databind.ser.FilterProvider;
 import tools.jackson.databind.ext.sql.JavaSqlDateSerializer;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.type.TypeFactory;
-import com.wavemaker.commons.json.Jackson2AccessorNamingStrategy;
+import com.wavemaker.commons.json.Jackson2JsonMapper;
 import com.wavemaker.commons.json.deserializer.HttpHeadersDeSerializer;
 import com.wavemaker.commons.json.deserializer.WMDateDeSerializer;
 import com.wavemaker.commons.json.deserializer.WMSqlDateDeSerializer;
@@ -71,7 +71,6 @@ public class WMObjectMapper extends JsonMapper {
 
     private static final Logger logger = LoggerFactory.getLogger(WMObjectMapper.class);
 
-    private static final Jackson2AccessorNamingStrategy.Provider ACCESSOR_NAMING = new Jackson2AccessorNamingStrategy.Provider();
     private static final WMObjectMapper INSTANCE = new WMObjectMapper();
     private static final WMPropertyNamingStrategy PROPERTY_NAMING_STRATEGY = new WMPropertyNamingStrategy();
     private static final List<String> OPTIONAL_MODULE_PACKAGES = List.of("tools/jackson/datatype/hibernate", "org/hibernate/");
@@ -80,12 +79,11 @@ public class WMObjectMapper extends JsonMapper {
     private volatile ObjectMapper writeMapper;
 
     protected WMObjectMapper() {
-        super(JsonMapper.builderWithJackson2Defaults()
+        super(Jackson2JsonMapper.builder()
             .enable(MapperFeature.DEFAULT_VIEW_INCLUSION)
             .addModule(new SimpleModule("WMHttpHeaders")
                 .addSerializer(HttpHeaders.class, new HttpHeadersSerializer())
-                .addDeserializer(HttpHeaders.class, new HttpHeadersDeSerializer()))
-            .accessorNaming(ACCESSOR_NAMING));
+                .addDeserializer(HttpHeaders.class, new HttpHeadersDeSerializer())));
         readMapper = createReadMapper();
         writeMapper = createWriteMapper();
     }
@@ -285,12 +283,11 @@ public class WMObjectMapper extends JsonMapper {
         module.addDeserializer(java.sql.Date.class, new WMSqlDateDeSerializer());
         module.addDeserializer(HttpHeaders.class, new HttpHeadersDeSerializer());
 
-        return JsonMapper.builderWithJackson2Defaults()
+        return Jackson2JsonMapper.builder()
             .typeFactory(TypeFactory.createDefaultInstance().withClassLoader(WMObjectMapper.class.getClassLoader()))
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
             .enable(MapperFeature.DEFAULT_VIEW_INCLUSION)
             .addModule(module)
-            .accessorNaming(ACCESSOR_NAMING)
             .propertyNamingStrategy(PROPERTY_NAMING_STRATEGY)
             .build();
     }
@@ -308,7 +305,7 @@ public class WMObjectMapper extends JsonMapper {
         dateModule.addSerializer(java.sql.Date.class,
             new JavaSqlDateSerializer().withFormat(false, new SimpleDateFormat("yyyy-MM-dd")));
 
-        JsonMapper.Builder builder = JsonMapper.builderWithJackson2Defaults()
+        JsonMapper.Builder builder = Jackson2JsonMapper.builder()
             .typeFactory(TypeFactory.createDefaultInstance().withClassLoader(WMObjectMapper.class.getClassLoader()))
             .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS)
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
@@ -322,7 +319,6 @@ public class WMObjectMapper extends JsonMapper {
             .addModule(javaTimeModule)
             .addModule(new WMJacksonModule(false))
             .addModule(dateModule)
-            .accessorNaming(ACCESSOR_NAMING)
             .propertyNamingStrategy(PROPERTY_NAMING_STRATEGY);
 
         addProviderModules(builder, ServiceLoader.load(WMObjectMapperModuleProvider.class, WMObjectMapper.class.getClassLoader()).iterator());

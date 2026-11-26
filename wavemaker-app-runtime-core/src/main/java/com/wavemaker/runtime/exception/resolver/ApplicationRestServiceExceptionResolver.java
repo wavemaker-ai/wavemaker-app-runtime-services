@@ -46,7 +46,6 @@ import org.springframework.web.servlet.view.json.JacksonJsonView;
 
 import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
-import tools.jackson.databind.json.JsonMapper;
 import com.wavemaker.commons.InvalidInputException;
 import com.wavemaker.commons.MessageResource;
 import com.wavemaker.commons.MessageResourceHolder;
@@ -56,6 +55,7 @@ import com.wavemaker.commons.WMException;
 import com.wavemaker.commons.WMRuntimeException;
 import com.wavemaker.commons.core.web.rest.ErrorResponse;
 import com.wavemaker.commons.core.web.rest.ErrorResponses;
+import com.wavemaker.commons.json.Jackson2JsonMapper;
 import com.wavemaker.runtime.security.xss.handler.XSSSecurityHandler;
 
 /**
@@ -273,7 +273,7 @@ public class ApplicationRestServiceExceptionResolver extends AbstractHandlerExce
     }
 
     private ModelAndView getModelAndView(ErrorResponses errorResponses) {
-        ModelAndView modelAndView = new ModelAndView(new JacksonJsonView(JsonMapper.builderWithJackson2Defaults()));
+        ModelAndView modelAndView = new ModelAndView(new JacksonJsonView(Jackson2JsonMapper.builder()));
         modelAndView.addObject("errors", errorResponses);
         return modelAndView;
     }

@@ -14,6 +14,7 @@
  ******************************************************************************/
 package com.wavemaker.runtime.data.export;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.wavemaker.runtime.commons.file.model.ExportType;
 
 /**
@@ -27,6 +28,7 @@ public class DataExportOptions extends ExportOptions {
     public DataExportOptions() {
     }
 
+    @JsonCreator(mode = JsonCreator.Mode.DISABLED)
     public DataExportOptions(final ExportType exportType, final Integer exportSize, final String query) {
         super(exportType, exportSize);
         this.query = query;

@@ -20,6 +20,8 @@ import java.util.List;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 public class CustomQuery {
 
     @NotBlank
@@ -34,6 +36,7 @@ public class CustomQuery {
         super();
     }
 
+    @JsonCreator(mode = JsonCreator.Mode.DISABLED)
     public CustomQuery(String queryStr, List<CustomQueryParam> queryParams) {
         super();
         this.queryStr = queryStr;

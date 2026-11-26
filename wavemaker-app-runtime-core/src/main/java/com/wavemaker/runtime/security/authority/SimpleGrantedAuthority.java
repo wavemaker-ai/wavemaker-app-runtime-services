@@ -17,6 +17,8 @@ package com.wavemaker.runtime.security.authority;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.util.Assert;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 /**
  * Created by srujant on 14/11/18.
  */
@@ -27,6 +29,7 @@ public class SimpleGrantedAuthority implements GrantedAuthority {
     public SimpleGrantedAuthority() {
     }
 
+    @JsonCreator(mode = JsonCreator.Mode.DISABLED)
     public SimpleGrantedAuthority(String role) {
         Assert.hasText(role, "A granted authority textual representation is required");
         this.role = role;

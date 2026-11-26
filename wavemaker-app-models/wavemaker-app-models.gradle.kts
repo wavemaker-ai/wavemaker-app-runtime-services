@@ -13,4 +13,13 @@ dependencies {
     implementation(appDependenciesLibs.spring.boot)
     implementation(appDependenciesLibs.swagger.core)
     implementation(projects.wavemakerCommonsUtil)
+    testImplementation(appDependenciesLibs.jackson.databind)
+}
+
+testing {
+    suites {
+        named<JvmTestSuite>("test") {
+            useJUnitJupiter(libs.versions.junit.get())
+        }
+    }
 }

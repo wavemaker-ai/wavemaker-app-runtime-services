@@ -14,6 +14,8 @@
  ******************************************************************************/
 package com.wavemaker.app.security.models;
 
+import com.fasterxml.jackson.annotation.JsonValue;
+
 /**
  * Created by nileshk on 2/7/14.
  */
@@ -39,5 +41,10 @@ public enum Permission {
                 return "role";
         }
         return super.toString();
+    }
+
+    @JsonValue
+    public String jsonValue() {
+        return name();
     }
 }
