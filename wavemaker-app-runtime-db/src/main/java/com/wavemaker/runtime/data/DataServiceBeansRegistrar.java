@@ -24,6 +24,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
+import org.springframework.beans.factory.config.PropertiesFactoryBean;
 import org.springframework.beans.factory.config.RuntimeBeanReference;
 import org.springframework.beans.factory.support.ManagedMap;
 import org.springframework.beans.factory.support.BeanDefinitionBuilder;
@@ -194,7 +195,7 @@ public class DataServiceBeansRegistrar implements BeanDefinitionRegistryPostProc
         properties.setProperty("hibernate.id.db_structure_naming_strategy", "legacy");
 
         registerIfAbsent(registry, serviceId + "HibernateProperties",
-            BeanDefinitionBuilder.genericBeanDefinition(HibernatePropertiesFactoryBean.class)
+            BeanDefinitionBuilder.genericBeanDefinition(PropertiesFactoryBean.class)
                 .addPropertyValue("properties", properties)
                 .getBeanDefinition());
     }
