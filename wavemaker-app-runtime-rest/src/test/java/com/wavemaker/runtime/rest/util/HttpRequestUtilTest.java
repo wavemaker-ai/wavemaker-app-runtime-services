@@ -16,8 +16,10 @@ package com.wavemaker.runtime.rest.util;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -33,11 +35,13 @@ import org.junit.jupiter.api.Assertions;
 import static org.junit.jupiter.api.Assertions.*;
 import org.mockito.Mockito;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
 import com.wavemaker.commons.WMRuntimeException;
 import com.wavemaker.runtime.rest.model.HttpResponseDetails;
+import com.wavemaker.runtime.rest.model.Message;
 
 public class HttpRequestUtilTest {
     private static final String CONTEXT_PATH = "HelloServlet";
@@ -49,6 +53,31 @@ public class HttpRequestUtilTest {
     public void messageParseTest() {
         Assertions.assertNotNull(HttpRequestUtils.getFormMessage(getDetailMap()));
         Assertions.assertNotNull(HttpRequestUtils.getMultipartMessage(getMultiValueMapMap()));
+    }
+
+    @Test
+    public void formMessageWritesNonStringValuesAsStrings() throws IOException {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("count", 5);
+        map.put("active", true);
+        map.put("name", "a b");
+
+        Message message = HttpRequestUtils.getFormMessage(map);
+
+        assertEquals("count=5&active=true&name=a+b", new String(message.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+        assertEquals(MediaType.APPLICATION_FORM_URLENCODED, message.getHttpHeaders().getContentType());
+    }
+
+    @Test
+    public void multipartMessageWritesEachValueAsAPart() throws IOException {
+        Message message = HttpRequestUtils.getMultipartMessage(getMultiValueMapMap());
+
+        MediaType contentType = message.getHttpHeaders().getContentType();
+        assertTrue(MediaType.MULTIPART_FORM_DATA.isCompatibleWith(contentType), String.valueOf(contentType));
+        String boundary = contentType.getParameter("boundary");
+        assertNotNull(boundary);
+        String body = new String(message.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals("--" + boundary + "\r\nContent-Disposition: form-data; name=\"key\"\r\nContent-Length: 1\r\n\r\na\r\n--" + boundary + "--\r\n", body);
     }
 
     @Test

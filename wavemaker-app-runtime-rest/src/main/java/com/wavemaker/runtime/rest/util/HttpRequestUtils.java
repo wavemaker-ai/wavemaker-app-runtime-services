@@ -35,6 +35,7 @@ import org.springframework.http.converter.ByteArrayHttpMessageConverter;
 import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.StringHttpMessageConverter;
+import org.springframework.http.converter.multipart.MultipartHttpMessageConverter;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
@@ -94,13 +95,17 @@ public class HttpRequestUtils {
     public static Message createMessage(MultiValueMap<String, Object> map, String contentType) {
         RestHttpOutputMessage httpOutputMessage = new HttpRequestUtils.RestHttpOutputMessage();
         httpOutputMessage.setHeaders(new HttpHeaders());
-        FormHttpMessageConverter formHttpMessageConverter = new FormHttpMessageConverter();
-        formHttpMessageConverter.setPartConverters(getPartConverters());
         try {
             File file = File.createTempFile("requestBody", ".tmp");
             try (OutputStream outputStream = new BufferedOutputStream(new FileOutputStream(file))) {
                 httpOutputMessage.setBody(outputStream);
-                formHttpMessageConverter.write(map, MediaType.valueOf(contentType), httpOutputMessage);
+                // From Spring 7.1 FormHttpMessageConverter writes URL encoded forms only, multipart has its own converter
+                MediaType mediaType = MediaType.valueOf(contentType);
+                if ("multipart".equalsIgnoreCase(mediaType.getType())) {
+                    new MultipartHttpMessageConverter(getPartConverters()).write(map, mediaType, httpOutputMessage);
+                } else {
+                    new FormHttpMessageConverter().write(toStringValues(map), mediaType, httpOutputMessage);
+                }
             }
             Message message = new Message();
             message.setHttpHeaders(httpOutputMessage.getHeaders());
@@ -109,6 +114,16 @@ public class HttpRequestUtils {
         } catch (Exception e) {
             throw new WMRuntimeException("Failed to create message body", e);
         }
+    }
+
+    /**
+     * URL encoded form values as strings: from Spring 7.1 FormHttpMessageConverter writes String values only, earlier it
+     * wrote String.valueOf of any value.
+     */
+    private static MultiValueMap<String, String> toStringValues(MultiValueMap<String, Object> map) {
+        MultiValueMap<String, String> stringValues = new LinkedMultiValueMap<>();
+        map.forEach((name, values) -> values.forEach(value -> stringValues.add(name, value == null ? null : String.valueOf(value))));
+        return stringValues;
     }
 
     private static List<HttpMessageConverter<?>> getPartConverters() {
