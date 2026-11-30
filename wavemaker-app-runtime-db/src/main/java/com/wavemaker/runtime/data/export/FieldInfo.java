@@ -14,6 +14,8 @@
  ******************************************************************************/
 package com.wavemaker.runtime.data.export;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 public class FieldInfo {
     private String header;
     private String field;
@@ -22,6 +24,7 @@ public class FieldInfo {
     public FieldInfo() {
     }
 
+    @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
     public FieldInfo(String field) {
         this.field = field;
     }
