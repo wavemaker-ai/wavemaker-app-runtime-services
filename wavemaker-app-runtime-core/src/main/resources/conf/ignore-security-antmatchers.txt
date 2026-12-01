@@ -11,6 +11,7 @@
 /ng-bundle/**
 /rn-bundle/**
 /_next/**
+/routes/**
 /react-pages/**
 /react-preview/**
 /config.json

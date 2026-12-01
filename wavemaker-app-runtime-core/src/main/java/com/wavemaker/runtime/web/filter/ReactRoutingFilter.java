@@ -24,6 +24,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,11 +35,25 @@ import org.springframework.web.util.UrlPathHelper;
 public class ReactRoutingFilter extends GenericFilterBean {
 
     private static final Logger reactRoutelogger = LoggerFactory.getLogger(ReactRoutingFilter.class);
-    private final AntPathRequestMatcher pagePathMatcher = new AntPathRequestMatcher("/react-pages/*");
+    private static final String ROUTES_PATH = "/routes/";
+    private final AntPathRequestMatcher pagePathMatcher = new AntPathRequestMatcher(ROUTES_PATH + "*");
+    // Temporary workaround: redirects links with the old /react-pages prefix to /routes. To be removed in the next major release.
+    private final AntPathRequestMatcher oldPagePathMatcher = new AntPathRequestMatcher("/react-pages/*");
 
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain) throws IOException, ServletException {
         HttpServletRequest httpRequest = (HttpServletRequest) request;
+        if (this.oldPagePathMatcher.matches(httpRequest)) {
+            String requestUri = httpRequest.getRequestURI();
+            String redirectUrl = httpRequest.getContextPath() + ROUTES_PATH + requestUri.substring(requestUri.lastIndexOf('/') + 1);
+            String queryString = httpRequest.getQueryString();
+            if (queryString != null) {
+                redirectUrl = redirectUrl + "?" + queryString;
+            }
+            reactRoutelogger.debug("Redirecting request {} to {}", requestUri, redirectUrl);
+            ((HttpServletResponse) response).sendRedirect(redirectUrl);
+            return;
+        }
         if (requestMatches(httpRequest)) {
             String uri = new UrlPathHelper().getPathWithinApplication(httpRequest);
             String fileName = uri.substring(uri.lastIndexOf('/') + 1);
