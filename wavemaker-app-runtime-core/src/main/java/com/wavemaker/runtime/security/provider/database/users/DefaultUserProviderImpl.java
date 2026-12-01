@@ -14,7 +14,6 @@
  ******************************************************************************/
 package com.wavemaker.runtime.security.provider.database.users;
 
-import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +36,7 @@ public class DefaultUserProviderImpl extends AbstractDatabaseSupport implements 
     private static final String Q_MARK = "?";
     private static final String COLON_USERNAME = ":username";
     private static final String USERNAME = "username";
-    private String usersByUsernameQuery = "SELECT userid, password, 1, username FROM User WHERE username = ?";
+    private String usersByUsernameQuery = "SELECT userid, password, username FROM User WHERE username = ?";
 
     public String getUsersByUsernameQuery() {
         return usersByUsernameQuery;
@@ -71,20 +70,12 @@ public class DefaultUserProviderImpl extends AbstractDatabaseSupport implements 
             Map<String, Object> resultMap = content.get(0);
             String userId = String.valueOf(resultMap.get("0"));
             String password = String.valueOf(resultMap.get("1"));
-            // MYSQL returns BigInteger. Enabled column should be introduced or "1" should be removed.
-            int enabled = 0;
-            final Object column3 = resultMap.get("2");
-            if (column3 instanceof Integer) {
-                enabled = (Integer) column3;
-            } else if (column3 instanceof BigInteger bigInteger) {
-                enabled = bigInteger.intValue();
-            }
-            String userName = String.valueOf(resultMap.get("3"));
+            String userName = String.valueOf(resultMap.get("2"));
             int tenantId = -1;
             long loginTime = System.currentTimeMillis();
-            boolean isEnabled = enabled == 1 ? true : false;
+            // The query has no enabled column: a user it finds is enabled
             return new WMUser(userId, userName, password, userName, tenantId,
-                isEnabled, true, true,
+                true, true, true,
                 true, AuthorityUtils.NO_AUTHORITIES, loginTime);
         }
         return null;
