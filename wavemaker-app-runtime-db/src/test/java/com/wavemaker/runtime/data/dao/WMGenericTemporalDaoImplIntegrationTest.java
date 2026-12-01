@@ -14,6 +14,7 @@ import java.util.Map;
 
 import org.hibernate.query.SyntaxException;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.springframework.data.domain.Page;
@@ -173,19 +174,27 @@ class WMGenericTemporalDaoImplIntegrationTest extends AbstractHibernateIntegrati
     }
 
     @Test
-    void historyTableNeverReceivesARowThroughAnyCurrentlyWorkingCodePath() {
-        dao.create(temporalEmployee("Heidi", true));
+    @Tag("known-bug")
+    void anUpdateKeepsThePreviousVersionInTheHistoryTable() {
+        // Known bug: no code path writes to the history table; update() overwrites the row in place.
+        TemporalEmployee employee = dao.create(temporalEmployee("Heidi", true));
+        flushAndClear();
+        employee.setActive(false);
+
+        dao.update(employee);
         flushAndClear();
 
-        assertEquals(0L, count(TemporalEmployeeHistory.class.getSimpleName()));
+        assertEquals(1L, count(TemporalEmployeeHistory.class.getSimpleName()));
     }
 
     @Test
-    void countSilentlyReturnsMaxValueInsteadOfSurfacingTheBrokenPeriodClauseHql() {
-        // count() appends the same "as of" clause, but QueryHelper swallows the syntax error.
+    @Tag("known-bug")
+    void countReturnsTheNumberOfCurrentRows() {
+        // Known bug: count() appends the "as of" period clause stock Hibernate rejects, and QueryHelper swallows the
+        // syntax error and returns Integer.MAX_VALUE, so a grid shows a huge total instead of failing or counting.
         dao.create(temporalEmployee("Ivan", true));
 
-        assertEquals(Integer.MAX_VALUE, dao.count());
+        assertEquals(1L, dao.count());
     }
 
     // ---- period methods (their HQL is rejected by stock Hibernate) ----

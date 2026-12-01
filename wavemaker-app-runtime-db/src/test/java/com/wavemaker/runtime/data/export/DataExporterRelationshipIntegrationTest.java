@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import org.hibernate.query.Query;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import com.wavemaker.runtime.commons.file.model.ExportType;
@@ -78,8 +79,8 @@ class DataExporterRelationshipIntegrationTest extends AbstractHibernateIntegrati
     }
 
     @Test
-    void exportWithNoFieldsExpandsOneLevelOfRelationshipsAndCurrentlyExpandsADateIntoItsInternalFields()
-        throws IOException {
+    @Tag("known-bug")
+    void exportWithNoFieldsExpandsOneLevelOfRelationshipsAndWritesADateAsOneColumn() throws IOException {
         Department engineering = department("Engineering", "Building 2");
 
         Employee manager = new Employee();
@@ -105,12 +106,13 @@ class DataExporterRelationshipIntegrationTest extends AbstractHibernateIntegrati
 
         // Employee's own fields, then one level of each non-collection relationship (department, manager, profile,
         // badge). Manager's own relationships and the peers collection are not expanded.
-        // Bug: hireDate is a LocalDate, which is not a "known" type, so it is expanded like a relationship into its
-        // internal fields (SerialVersionUID, DAYS_PER_CYCLE, ...). A row with a hire date set makes the export
-        // crash (see DataExporterIntegrationTest.exportingAllFieldsWithADateValueCurrentlyCrashes).
-        assertEquals("Id,Name,Salary,"
-            + "HireDate SerialVersionUID,HireDate DAYS_PER_CYCLE,HireDate DAYS_0000_TO_1970,HireDate Year,HireDate Month,HireDate Day,"
-            + "Active,Department Id,Department Name,Department Location,Manager Id,Manager Name,Manager Salary,Manager Active,"
+        // Known bug: hireDate is a LocalDate, which is not a "known" type, so it is expanded like a relationship into
+        // its internal fields (HireDate SerialVersionUID, HireDate DAYS_PER_CYCLE, ...), and the manager's hireDate is
+        // left out. A row with a hire date set makes the export crash (see
+        // DataExporterIntegrationTest.exportingAllFieldsWithADateValueWritesTheDate).
+        assertEquals("Id,Name,Salary,HireDate,"
+            + "Active,Department Id,Department Name,Department Location,Manager Id,Manager Name,Manager Salary,"
+            + "Manager HireDate,Manager Active,"
             + "Profile EmployeeId,Profile Bio,Profile Address,Badge Id,Badge BadgeNumber", header);
     }
 

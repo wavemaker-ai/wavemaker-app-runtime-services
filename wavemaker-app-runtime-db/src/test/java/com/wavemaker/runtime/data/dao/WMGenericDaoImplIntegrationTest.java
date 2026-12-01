@@ -25,7 +25,7 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.data.domain.Page;
@@ -273,10 +273,11 @@ class WMGenericDaoImplIntegrationTest extends AbstractHibernateIntegrationTest {
     }
 
     @Test
-    void findByMultipleIdsWithoutOrderedReturnCurrentlyReturnsEntitiesInTheDatabasesOrder() {
-        // Production bug, pinned: WMGenericDaoImpl.findByMultipleIds fills each id's slot from Hibernate's results by
-        // position, but with orderedReturn=false Hibernate returns them in its own order, so a slot can hold another
-        // id's entity. The expected behaviour is each entity in its own id's position.
+    @Tag("known-bug")
+    void findByMultipleIdsWithoutOrderedReturnPutsEachEntityInItsOwnIdsPosition() {
+        // Known bug: WMGenericDaoImpl.findByMultipleIds fills each id's slot from Hibernate's results by position, but
+        // with orderedReturn=false Hibernate returns them in its own order, so a slot can hold another id's entity.
+        // (Whether it shows depends on the order the database happens to return; the assertion holds either way.)
         Employee alice = dao.create(employee("Alice", BigDecimal.ONE, true));
         Employee bob = dao.create(employee("Bob", BigDecimal.ONE, true));
         Employee carol = dao.create(employee("Carol", BigDecimal.ONE, true));
@@ -284,21 +285,24 @@ class WMGenericDaoImplIntegrationTest extends AbstractHibernateIntegrationTest {
 
         List<Employee> result = dao.findByMultipleIds(Arrays.asList(carol.getId(), alice.getId(), bob.getId()), false);
 
-        // The order of an unordered load is not defined: Hibernate 5 and 7 and the databases differ, so only the entities
-        // are compared here, not their positions.
-        assertEquals(Set.of("Alice", "Bob", "Carol"), result.stream().map(Employee::getName).collect(Collectors.toSet()));
+        assertEquals(List.of("Carol", "Alice", "Bob"), result.stream().map(Employee::getName).toList());
     }
 
     @Test
-    void findByMultipleIdsWithoutOrderedReturnAndAMissingIdCurrentlyThrows() {
-        // Production bug, pinned: with orderedReturn=false Hibernate leaves out ids it cannot find, so filling the
-        // slots by position runs past the end of its results. The expected behaviour is null in the missing id's slot.
+    @Tag("known-bug")
+    void findByMultipleIdsWithoutOrderedReturnPutsNullInAMissingIdsPosition() {
+        // Known bug: with orderedReturn=false Hibernate leaves out ids it cannot find, so filling the slots by position
+        // runs past the end of its results and throws IndexOutOfBoundsException.
         Employee alice = dao.create(employee("Alice", BigDecimal.ONE, true));
         Employee bob = dao.create(employee("Bob", BigDecimal.ONE, true));
         flushAndClear();
 
-        assertThrows(IndexOutOfBoundsException.class,
-            () -> dao.findByMultipleIds(Arrays.asList(alice.getId(), 999_999L, bob.getId()), false));
+        List<Employee> result = dao.findByMultipleIds(Arrays.asList(alice.getId(), 999_999L, bob.getId()), false);
+
+        assertEquals(3, result.size());
+        assertEquals("Alice", result.get(0).getName());
+        assertNull(result.get(1));
+        assertEquals("Bob", result.get(2).getName());
     }
 
     @Test
@@ -350,13 +354,17 @@ class WMGenericDaoImplIntegrationTest extends AbstractHibernateIntegrationTest {
     }
 
     @Test
-    void listWithAnUnpagedRequestCurrentlyThrows() {
-        // Production bug, pinned: CriteriaUtils.updateCriteriaForPageable calls getOffset(), which Spring's
-        // Pageable.unpaged() does not support. The expected behaviour is every row in one page.
+    @Tag("known-bug")
+    void listWithAnUnpagedRequestReturnsEveryRowInOnePage() {
+        // Known bug: CriteriaUtils.updateCriteriaForPageable calls getOffset(), which Spring's Pageable.unpaged() does
+        // not support, so it throws UnsupportedOperationException.
         dao.create(employee("Alice", BigDecimal.ONE, true));
+        dao.create(employee("Bob", BigDecimal.ONE, true));
 
-        assertThrows(UnsupportedOperationException.class,
-            () -> dao.list(Pageable.unpaged()));
+        Page<Employee> page = dao.list(Pageable.unpaged());
+
+        assertEquals(2, page.getTotalElements());
+        assertEquals(Set.of("Alice", "Bob"), page.getContent().stream().map(Employee::getName).collect(Collectors.toSet()));
     }
 
     @Test
@@ -465,12 +473,14 @@ class WMGenericDaoImplIntegrationTest extends AbstractHibernateIntegrationTest {
     }
 
     @Test
-    void countWithAFilterTheWmqlLexerRejectsCurrentlyThrowsClassCastException() {
-        // Production bug, pinned: WMHqlAntlrErrorListner casts the recognizer's input to a TokenStream, but for a
-        // lexer error it is a CharStream, so the listener itself fails. The expected behaviour is HqlGrammarException.
+    @Tag("known-bug")
+    void countWithAFilterTheWmqlLexerRejectsThrowsAnHqlGrammarException() {
+        // Known bug: WMHqlAntlrErrorListner casts the recognizer's input to a TokenStream, but for a lexer error it is a
+        // CharStream, so the listener itself fails with a ClassCastException instead of reporting the bad filter.
         dao.create(employee("Alice", BigDecimal.ONE, true));
 
-        assertThrows(ClassCastException.class, () -> dao.count("this is not wmql !!"));
+        assertThrows(com.wavemaker.runtime.data.exception.HqlGrammarException.class,
+            () -> dao.count("this is not wmql !!"));
     }
 
     // ---- associations and aggregation ----
@@ -503,10 +513,11 @@ class WMGenericDaoImplIntegrationTest extends AbstractHibernateIntegrationTest {
     }
 
     @Test
-    void getAssociatedObjectsSortedByAnEmployeeFieldCurrentlyResolvesItOnTheAssociatedEntity() {
-        // Production bug, pinned: the sort is validated against Employee but applied to the Department sub-criteria
-        // (WMGenericDaoImpl.getAssociatedObjects), so an Employee-only field fails and a shared one (name) sorts by
-        // the department's value instead. The expected behaviour is the employees ordered by the field.
+    @Tag("known-bug")
+    void getAssociatedObjectsSortedByAnEmployeeFieldOrdersTheEmployees() {
+        // Known bug: the sort is validated against Employee but applied to the Department sub-criteria
+        // (WMGenericDaoImpl.getAssociatedObjects), so an Employee-only field (salary) fails with an
+        // IllegalArgumentException and a shared one (name) sorts by the department's value instead.
         TestDepartmentDao departmentDao =
             new TestDepartmentDao(hibernateTemplate);
         Department engineering = departmentDao.create(department("Engineering"));
@@ -518,9 +529,10 @@ class WMGenericDaoImplIntegrationTest extends AbstractHibernateIntegrationTest {
         dao.create(dave);
         flushAndClear();
 
-        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, () -> dao.getAssociatedObjects(
-            engineering.getId(), "department", "id", PageRequest.of(0, 10, Sort.by("salary"))));
-        assertTrue(thrown.getMessage().contains("salary") && thrown.getMessage().contains(Department.class.getName()), thrown.getMessage());
+        Page<Employee> page = dao.getAssociatedObjects(
+            engineering.getId(), "department", "id", PageRequest.of(0, 10, Sort.by("salary")));
+
+        assertEquals(List.of("Dave", "Eve"), page.getContent().stream().map(Employee::getName).toList());
     }
 
     @Test
@@ -574,12 +586,11 @@ class WMGenericDaoImplIntegrationTest extends AbstractHibernateIntegrationTest {
         assertTrue(lines.get(2).matches("\\d+,Bob,60000,.*"), lines.get(2));
     }
 
-    @Disabled("Production bug: an export size of 0 or less becomes SortedUnPagedRequest(0, -1), "
-        + "which is not treated as unpaged, so setMaxResults(-1) is called and Hibernate throws \"max-results cannot be "
-        + "negative\". Enable once PageUtils.overrideExportSize or the query providers are fixed.")
     @Test
     void exportWithExportSizeZeroExportsEveryMatchingRow() {
-        // PageUtils.overrideExportSize treats a size of 0 or less as "no limit".
+        // PageUtils.overrideExportSize treats a size of 0 or less as "no limit". Known bug: it becomes
+        // SortedUnPagedRequest(0, -1), which is not treated as unpaged, so setMaxResults(-1) is called and Hibernate
+        // throws "max-results cannot be negative".
         dao.create(employee("Alice", new BigDecimal("45000"), true));
         dao.create(employee("Bob", new BigDecimal("60000"), true));
         dao.create(employee("Carol", new BigDecimal("70000"), true));
