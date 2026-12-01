@@ -76,7 +76,7 @@ public class ContentSecurityPolicyFilter extends GenericFilterBean {
             HttpServletResponse httpServletResponse = (HttpServletResponse) response;
             if (nonceReplacementNeeded) {
                 String nonce = generateRandomNonce(12);
-                httpServletResponse.addHeader(CSP_HEADER, cspPolicy.replace(NONCE_PLACEHOLDER, nonce));
+                httpServletResponse.setHeader(CSP_HEADER, cspPolicy.replace(NONCE_PLACEHOLDER, nonce));
                 CSPResponseWrapper cspResponseWrapper = new CSPResponseWrapper(httpServletResponse);
                 chain.doFilter(httpServletRequest, cspResponseWrapper);
                 String res = new String(cspResponseWrapper.getByteArray());
@@ -87,7 +87,7 @@ public class ContentSecurityPolicyFilter extends GenericFilterBean {
                 writer.flush();
                 return;
             } else {
-                httpServletResponse.addHeader(CSP_HEADER, cspPolicy);
+                httpServletResponse.setHeader(CSP_HEADER, cspPolicy);
             }
         }
         chain.doFilter(request, response);

@@ -57,6 +57,9 @@ class CSPResponseWrapper extends SkipEtagHttpServletResponseWrapper {
     }
 
     public byte[] getByteArray() {
+        if (printWriter != null) {
+            printWriter.flush();
+        }
         return byteArrayOutputStream.toByteArray();
     }
 }

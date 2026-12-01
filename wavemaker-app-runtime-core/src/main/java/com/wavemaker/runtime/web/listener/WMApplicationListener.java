@@ -132,6 +132,10 @@ public class WMApplicationListener implements ServletContextListener {
         if (applicationType.equals(APPLICATION)) {
             FilterRegistration.Dynamic wmCompressionFilter = registerDelegatingFilterProxyFilter(servletContext, "wmCompressionFilter");
             wmCompressionFilter.addMappingForUrlPatterns(null, true, "/*");
+
+            // should be registered after compression filter so that the nonce is replaced before the response gets compressed
+            FilterRegistration.Dynamic contentSecurityPolicyFilter = registerDelegatingFilterProxyFilter(servletContext, "contentSecurityPolicyFilter");
+            contentSecurityPolicyFilter.addMappingForUrlPatterns(null, true, "/*");
         }
 
         FilterRegistration.Dynamic cacheManagementFilter = registerDelegatingFilterProxyFilter(servletContext, "cacheManagementFilter");

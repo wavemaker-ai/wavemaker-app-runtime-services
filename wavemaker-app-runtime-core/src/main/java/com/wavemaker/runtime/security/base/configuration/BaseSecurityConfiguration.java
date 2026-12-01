@@ -105,7 +105,7 @@ public class BaseSecurityConfiguration {
     @Bean(name = "wmCompositeSecurityFilter")
     public FilterChainProxy wmCompositeSecurityFilter() {
         SecurityFilterChain securityFilterChain = new DefaultSecurityFilterChain(new AntPathRequestMatcher("/**"),
-            contentSecurityPolicyFilter(), sslSecureFilter(), wmXSSFilter(), wmFrameOptionsFilter(), wmXContentTypeOptionsFilter(), corsFilter());
+            sslSecureFilter(), wmXSSFilter(), wmFrameOptionsFilter(), wmXContentTypeOptionsFilter(), corsFilter());
         return new FilterChainProxy(securityFilterChain);
     }
 
