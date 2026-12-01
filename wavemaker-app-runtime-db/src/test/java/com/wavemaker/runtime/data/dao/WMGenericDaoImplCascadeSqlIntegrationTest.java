@@ -13,6 +13,7 @@ import java.util.List;
 import jakarta.persistence.Persistence;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import com.wavemaker.runtime.data.support.AbstractHibernateIntegrationTest;
@@ -26,7 +27,6 @@ import com.wavemaker.runtime.data.support.entity.HrdbDepartment;
 import com.wavemaker.runtime.data.support.entity.HrdbEmployee;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -119,9 +119,9 @@ class WMGenericDaoImplCascadeSqlIntegrationTest extends AbstractHibernateIntegra
     }
 
     /**
-     * Lower case, without quote characters or any whitespace: WMHSQLDialect "quotes" names with spaces, e.g.
-     * "insert into  HRDB_CASCADE_EMPLOYEE  ( EMP_ID , ...", and MySQL quotes them with backticks, so only this form
-     * reads the same on HSQLDB, Postgres and MySQL.
+     * Lower case, without quote characters (MySQL's backticks too) or any whitespace: WMHSQLDialect "quotes" names
+     * with spaces, e.g. "insert into  HRDB_CASCADE_EMPLOYEE  ( EMP_ID , ...", so only this form reads the same on
+     * HSQLDB, Postgres and MySQL.
      */
     private static String compact(String sql) {
         return sql.toLowerCase().replace("\"", "").replace("`", "").replaceAll("\\s+", "");
@@ -262,13 +262,15 @@ class WMGenericDaoImplCascadeSqlIntegrationTest extends AbstractHibernateIntegra
     }
 
     @Test
-    void deleteWithCascadeRemoveDetachCurrentlyFailsBecauseUnlinkingAnEmployeeLeavesItsDeptIdSet() {
-        // Production bug, pinned: the generated setDepartment only copies the id when the department is not null, so
-        // setDepartment(null) leaves deptId - the column that is written - unchanged. The employee is not dirty and no
-        // UPDATE is sent. Hibernate 5 then sent the department's DELETE and the foreign key rejected it; Hibernate 7
-        // rejects the flush itself, the employee still referring to the department being removed. The expected
-        // behaviour is an UPDATE setting each employee's DEPT_ID to null, then the DELETE. (The generated REST
-        // controller calls delete(id), which does not detach; delete(Department) is reached from custom code.)
+    @Tag("known-bug")
+    void deleteWithCascadeRemoveDetachUnlinksEachEmployeeThenDeletesTheDepartment() {
+        // Known bug, in Studio's entity template: the generated setDepartment (HrdbEmployee, as generated) only copies
+        // the id when the department is not null, so setDepartment(null) leaves deptId - the column that is written -
+        // unchanged. The employee is not dirty and no UPDATE is sent. Hibernate 5 then sent the department's DELETE and
+        // the foreign key rejected it; Hibernate 7 rejects the flush itself, the employee still referring to the
+        // department being removed. The correct behaviour is an UPDATE setting each employee's DEPT_ID to null, then
+        // the DELETE. (The generated REST controller calls delete(id), which does not detach; delete(Department) is
+        // reached from custom code.)
         TestHrdbDepartmentDao hrdbDepartmentDao = new TestHrdbDepartmentDao(hibernateTemplate);
         TestHrdbEmployeeDao hrdbEmployeeDao = new TestHrdbEmployeeDao(hibernateTemplate);
         HrdbDepartment sales = new HrdbDepartment();
@@ -282,11 +284,11 @@ class WMGenericDaoImplCascadeSqlIntegrationTest extends AbstractHibernateIntegra
         flushAndClear();
         HrdbDepartment department = hrdbDepartmentDao.findById(sales.getDeptId());
 
-        List<String> sql = sqlOf(() -> assertThrows(RuntimeException.class, () -> {
+        List<String> sql = sqlOf(() -> {
             deleteDetachingTheEmployeesAsTheServiceDoes(hrdbDepartmentDao, hrdbEmployeeDao, department);
             hibernateTemplate.flush();
-        }));
+        });
 
-        assertEquals(0, countMatching(sql, "update" + SCHEMA + "hrdb_employee.*"), String.join("\n", sql));
+        assertEquals(1, countMatching(sql, "update" + SCHEMA + "hrdb_employee.*"), String.join("\n", sql));
     }
 }
