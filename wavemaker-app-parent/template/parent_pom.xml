@@ -108,6 +108,11 @@
                     <artifactId>maven-site-plugin</artifactId>
                     <version>${maven.mavenSitePlugin.version}</version>
                 </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>${maven.mavenDependencyPlugin.version}</version>
+                </plugin>
             </plugins>
         </pluginManagement>
         <plugins>
@@ -473,6 +478,7 @@
         <maven.mavenAntrunPlugin.version>3.2.0</maven.mavenAntrunPlugin.version>
         <maven.mavenCleanPlugin.version>3.5.0</maven.mavenCleanPlugin.version>
         <maven.mavenCompilerPlugin.version>3.15.0</maven.mavenCompilerPlugin.version>
+        <maven.mavenDependencyPlugin.version>3.11.0</maven.mavenDependencyPlugin.version>
         <maven.mavenEnforcerPlugin.version>3.6.3</maven.mavenEnforcerPlugin.version>
         <maven.mavenInfoReportsPlugin.version>3.9.0</maven.mavenInfoReportsPlugin.version>
         <maven.mavenResourcesPlugin.version>3.5.0</maven.mavenResourcesPlugin.version>
