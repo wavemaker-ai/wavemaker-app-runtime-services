@@ -89,11 +89,11 @@ class WMGenericDaoImplRelationshipSqlIntegrationTest extends AbstractHibernateIn
     }
 
     /**
-     * Lower case, without quote characters or any whitespace: WMHSQLDialect "quotes" names with spaces, e.g.
-     * "hrdbemploy0_. DEPT_ID =?", so only this form reads the same on HSQLDB and Postgres.
+     * Lower case, without quote characters (MySQL's backticks too) or any whitespace: WMHSQLDialect "quotes" names
+     * with spaces, e.g. "hrdbemploy0_. DEPT_ID =?", so only this form reads the same on HSQLDB, Postgres and MySQL.
      */
     private static String compact(String sql) {
-        return sql.toLowerCase().replace("\"", "").replaceAll("\\s+", "");
+        return sql.toLowerCase().replace("\"", "").replace("`", "").replaceAll("\\s+", "");
     }
 
     private static void assertMatches(String compactRegex, String sql) {

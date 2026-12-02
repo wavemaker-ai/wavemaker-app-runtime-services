@@ -187,6 +187,11 @@ class WMQueryExecutorImplStudioSelectQueriesIntegrationTest extends AbstractHibe
         assertEquals(List.of("Alice", "Bob", "Carol"), allNames);
     }
 
+    /** The __identifier query as Studio generates it for the database: the column in the dialect's quotes. */
+    private static String identifierQuery() {
+        return isMySql() ? "studioEmployeesByActive__identifierMySql" : "studioEmployeesByActive__identifier";
+    }
+
     @Test
     void theGeneratedIdentifierQueryFetchesTheOneRowWithThatId() {
         saveThreeActiveEmployeesAndOneInactive();
@@ -195,7 +200,7 @@ class WMQueryExecutorImplStudioSelectQueriesIntegrationTest extends AbstractHibe
 
         // As the generated get<Blob>ContentFor<Query>() method does: the query's own parameters plus the row's id.
         StudioEmployeesByActiveResponse row = executor.executeNamedQuery(new QueryProcedureInput<>(
-            "studioEmployeesByActive__identifier", params("active", true, "id", bobId),
+            identifierQuery(), params("active", true, "id", bobId),
             StudioEmployeesByActiveResponse.class));
 
         assertEquals(bobId, row.getId());
@@ -210,7 +215,7 @@ class WMQueryExecutorImplStudioSelectQueriesIntegrationTest extends AbstractHibe
 
         // The row exists, but not among the rows the query returns for active = true.
         assertThrows(EntityNotFoundException.class, () -> executor.executeNamedQuery(new QueryProcedureInput<>(
-            "studioEmployeesByActive__identifier", params("active", true, "id", inactiveId),
+            identifierQuery(), params("active", true, "id", inactiveId),
             StudioEmployeesByActiveResponse.class)));
     }
 

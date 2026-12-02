@@ -10,7 +10,10 @@ package com.wavemaker.runtime.data.support;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.UUID;
+
 import javax.sql.DataSource;
 
 import jakarta.persistence.EntityManagerFactory;
@@ -31,13 +34,13 @@ import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
+import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
 import com.wavemaker.runtime.data.dao.util.HqlQueries;
 import com.wavemaker.runtime.data.dao.util.LegacyHqlMode;
 import com.wavemaker.runtime.data.dialect.WMHSQLDialect;
-import com.wavemaker.runtime.data.dialect.WMPostgresSQLDialect;
 
 /**
  * Bootstraps a real Hibernate {@link SessionFactory} so subclasses can exercise DAO/query/criteria/transform code
@@ -46,29 +49,63 @@ import com.wavemaker.runtime.data.dialect.WMPostgresSQLDialect;
  * use {@link JpaTransactionManager} directly to bind a session per test the same way a real
  * {@code @Transactional} boundary would, and roll it back afterwards for isolation.
  *
- * <p>Targets in-memory HSQLDB (via {@link WMHSQLDialect}) by default - fast, no setup, safe for every test class
- * to get its own throwaway catalog. Pass {@code -Dwm.test.db=postgres} to instead target a real, disposable
- * Postgres container started on demand by Testcontainers, using {@link WMPostgresSQLDialect}: the same DAO/entity
- * code, now proving it also works against a real, dialect-accurate database rather than only HSQLDB's. The only
- * prerequisite is a running Docker daemon - Testcontainers starts the container itself (first class to run in
- * postgres mode pays the startup cost; every class after that reuses the same container - see
- * {@link #postgresContainer}), loading {@code src/test/resources/postgres-init/*.sql} exactly as a real deployment
- * would. (Both dialects are used through {@link GuidCapableDialects}, which only adds Studio's UNIQUE_ID support.)
- * Every test class still gets full isolation from every other, and from that seed data, by creating its own
- * uniquely-named Postgres SCHEMA (namespace) to build its tables in and dropping that schema afterward - the Postgres
- * equivalent of HSQLDB's per-class catalog.
+ * <p>The database is picked once for the whole run by {@code -Dwm.test.db} (see {@link TestDb}):
+ * <ul>
+ *   <li>{@code hsqldb} (the default): in-memory HSQLDB via {@link WMHSQLDialect} - fast, no setup, every test class
+ *   gets its own throwaway catalog.</li>
+ *   <li>{@code postgres}: a real, disposable Postgres container via Hibernate's {@code org.hibernate.dialect.PostgreSQLDialect},
+ *   the dialect Studio writes for a Postgres database (PostgresDetails) and the one Studio upgrade task 1201.14 rewrites
+ *   an app's removed PostgreSQL95Dialect... to (WaveMaker's WMPostgresSQLDialect is covered through the registrar in
+ *   DataServiceBeansRegistrarPostgresIntegrationTest), loading
+ *   {@code src/test/resources/postgres-init/*.sql} exactly as a real deployment would. Every test class builds its
+ *   tables in its own uniquely-named SCHEMA, isolated from every other class and from that seed data.</li>
+ *   <li>{@code mysql}: a real, disposable MySQL container via Hibernate's {@code org.hibernate.dialect.MySQLDialect},
+ *   the dialect Studio writes for a MySQL database (MySqlDetails) and the one Studio upgrade task 1201.14 rewrites an
+ *   app's removed MySQL5Dialect, MySQL8Dialect... to. (WaveMaker's own MySQLDialect, which older apps may still name,
+ *   is covered through the registrar in DataServiceBeansRegistrarMySqlIntegrationTest.) It connects with MySQL's
+ *   Connector/J, or with MariaDB Connector/J under {@code -Dwm.test.mysql.driver=mariadb} (see {@link MySqlDriver}).
+ *   In MySQL a schema is a database, so every test class builds its tables in its own uniquely-named DATABASE.</li>
+ * </ul>
+ * The container databases are started on demand by Testcontainers - the only prerequisite is a running Docker
+ * daemon. The first class to run pays the startup cost; every class after that reuses the same container (see
+ * {@link #postgresContainer}). HSQLDB and Postgres are used through {@link GuidCapableDialects}, which only adds
+ * Studio's UNIQUE_ID support; Hibernate's MySQLDialect already has it ({@code select uuid()}).
  */
 public abstract class AbstractHibernateIntegrationTest {
 
-    private static final boolean USE_POSTGRES = "postgres".equalsIgnoreCase(System.getProperty("wm.test.db", "hsqldb"));
+    /**
+     * The database every test class of the run targets, from {@code -Dwm.test.db} (hsqldb when not set).
+     */
+    protected enum TestDb {
+        HSQLDB, POSTGRES, MYSQL;
+
+        private static TestDb fromSystemProperty() {
+            String value = System.getProperty("wm.test.db", "hsqldb");
+            try {
+                return valueOf(value.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("Unknown -Dwm.test.db=" + value + ", expected one of "
+                    + Arrays.toString(values()).toLowerCase(Locale.ROOT), e);
+            }
+        }
+    }
+
+    private static final TestDb TEST_DB = TestDb.fromSystemProperty();
 
     /**
-     * For the handful of tests that create their own stored procedures directly via raw JDBC in
-     * {@code @BeforeAll} (HSQLDB and Postgres use genuinely different DDL syntax for this - see
-     * {@code NativeProcedureExecutorIntegrationTest}) - lets them branch which SQL text to execute.
+     * For the tests whose SQL or expected result depends on the database, e.g. the handful that create their own
+     * stored procedures via raw JDBC in {@code @BeforeAll} (see {@code NativeProcedureExecutorIntegrationTest}).
      */
+    protected static TestDb testDb() {
+        return TEST_DB;
+    }
+
     protected static boolean isPostgres() {
-        return USE_POSTGRES;
+        return TEST_DB == TestDb.POSTGRES;
+    }
+
+    protected static boolean isMySql() {
+        return TEST_DB == TestDb.MYSQL;
     }
 
     protected static SessionFactoryImplementor sessionFactory;
@@ -81,16 +118,24 @@ public abstract class AbstractHibernateIntegrationTest {
     // started lazily on first use and reused for every test class in the whole run, since starting a container
     // takes several seconds and ~15 test classes each paying that cost would make the suite very slow.
     // Testcontainers' own Ryuk reaper container kills this automatically when the JVM exits, so there is no
-    // explicit stop() call anywhere in this class.
+    // explicit stop() call anywhere in this class. The same holds for mysqlContainer.
     private static PostgreSQLContainer postgresContainer;
     private static DataSource postgresDataSource;
     private static String postgresSchemaName;
+
+    private static MySQLContainer mysqlContainer;
+    private static DataSource mysqlAdminDataSource;
+    private static String mysqlDatabaseName;
 
     protected TransactionStatus transactionStatus;
 
     @BeforeAll
     static void buildSessionFactory() {
-        LocalContainerEntityManagerFactoryBean factoryBean = USE_POSTGRES ? postgresConfiguration() : hsqldbConfiguration();
+        LocalContainerEntityManagerFactoryBean factoryBean = switch (TEST_DB) {
+            case HSQLDB -> hsqldbConfiguration();
+            case POSTGRES -> postgresConfiguration();
+            case MYSQL -> mysqlConfiguration();
+        };
         factoryBean.setPackagesToScan("com.wavemaker.runtime.data.support.entity");
         factoryBean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         // Named queries in the shape Studio generates into <serviceId>-queries.hbm.xml, loaded the way
@@ -108,7 +153,7 @@ public abstract class AbstractHibernateIntegrationTest {
         sessionFactory = entityManagerFactory.unwrap(SessionFactoryImplementor.class);
         hibernateTemplate = new TestSessionTemplate(entityManagerFactory);
         transactionManager = new JpaTransactionManager(entityManagerFactory);
-        if (!USE_POSTGRES) {
+        if (TEST_DB == TestDb.HSQLDB) {
             createHrdbCascadeEmployeeTable();
         }
     }
@@ -219,12 +264,52 @@ public abstract class AbstractHibernateIntegrationTest {
         return factoryBean;
     }
 
+    private static LocalContainerEntityManagerFactoryBean mysqlConfiguration() {
+        if (mysqlContainer == null) {
+            // As root, which may create and drop the per-class databases below.
+            mysqlContainer = new MySQLContainer("mysql:8.4")
+                .withDatabaseName("runtimedb_test")
+                .withUsername("root")
+                .withPassword("runtimedb");
+            mysqlContainer.start();
+            mysqlAdminDataSource = mysqlDataSource("runtimedb_test");
+        }
+
+        // A fresh, uniquely-named database per test class - MySQL's schema is a database, so this is the MySQL
+        // equivalent of the per-class Postgres schema. The connection URL names it, so Hibernate's SQL and
+        // hand-written native SQL both resolve unqualified table names against it.
+        mysqlDatabaseName = "test_" + UUID.randomUUID().toString().replace("-", "");
+        try (Connection connection = mysqlAdminDataSource.getConnection();
+             Statement statement = connection.createStatement()) {
+            statement.execute("CREATE DATABASE `" + mysqlDatabaseName + "`");
+        } catch (SQLException e) {
+            throw new IllegalStateException("Could not create database " + mysqlDatabaseName, e);
+        }
+
+        LocalContainerEntityManagerFactoryBean factoryBean = new LocalContainerEntityManagerFactoryBean();
+        factoryBean.setDataSource(mysqlDataSource(mysqlDatabaseName));
+        java.util.Properties properties = new java.util.Properties();
+        // The dialect a MySQL app runs on (see the class comment), not WaveMaker's MySQLDialect.
+        properties.setProperty("hibernate.dialect", org.hibernate.dialect.MySQLDialect.class.getName());
+        properties.setProperty("hibernate.hbm2ddl.auto", "create-drop");
+        properties.setProperty("hibernate.query.native.prefer_jdbc_datetime_types", "true");
+        factoryBean.setJpaProperties(properties);
+        return factoryBean;
+    }
+
+    private static DataSource mysqlDataSource(String databaseName) {
+        // Connector/J or MariaDB Connector/J, from -Dwm.test.mysql.driver (see MySqlDriver).
+        MySqlDriver driver = MySqlDriver.current();
+        return driver.dataSource(driver.url(mysqlContainer.getHost(), mysqlContainer.getMappedPort(3306), databaseName),
+            mysqlContainer.getUsername(), mysqlContainer.getPassword());
+    }
+
     @AfterAll
     static void closeSessionFactory() {
         if (sessionFactory != null) {
             sessionFactory.close();
         }
-        if (USE_POSTGRES && postgresSchemaName != null) {
+        if (TEST_DB == TestDb.POSTGRES && postgresSchemaName != null) {
             // hbm2ddl's "drop" half of create-drop already dropped every table inside the schema above - this
             // removes the now-empty schema/namespace itself, so a long test run doesn't accumulate one abandoned
             // schema per test class for as long as the shared container stays up. The container itself is
@@ -234,6 +319,15 @@ public abstract class AbstractHibernateIntegrationTest {
                 statement.execute("DROP SCHEMA IF EXISTS \"" + postgresSchemaName + "\" CASCADE");
             } catch (SQLException e) {
                 throw new IllegalStateException("Could not drop test schema " + postgresSchemaName, e);
+            }
+        }
+        if (TEST_DB == TestDb.MYSQL && mysqlDatabaseName != null) {
+            // The same for the per-class MySQL database, tables included.
+            try (Connection connection = mysqlAdminDataSource.getConnection();
+                 Statement statement = connection.createStatement()) {
+                statement.execute("DROP DATABASE IF EXISTS `" + mysqlDatabaseName + "`");
+            } catch (SQLException e) {
+                throw new IllegalStateException("Could not drop test database " + mysqlDatabaseName, e);
             }
         }
     }

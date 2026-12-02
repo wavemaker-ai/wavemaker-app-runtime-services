@@ -105,14 +105,17 @@ class WMGenericDaoImplSqlIntegrationTest extends AbstractHibernateIntegrationTes
         return sqlRecorder.statements();
     }
 
-    /** Lower case, without quote characters, with runs of whitespace collapsed - Hibernate's spacing varies. */
+    /**
+     * Lower case, without quote characters (MySQL's backticks too), with runs of whitespace collapsed - Hibernate's
+     * spacing varies.
+     */
     private static String normalized(String sql) {
-        return sql.toLowerCase().replace("\"", "").replaceAll("\\s+", " ").trim();
+        return sql.toLowerCase().replace("\"", "").replace("`", "").replaceAll("\\s+", " ").trim();
     }
 
     /**
      * {@link #normalized} with every space removed too: WMHSQLDialect "quotes" names with spaces, e.g.
-     * "hrdbdepart0_. DEPT_ID =?", so only the compact form reads the same on HSQLDB and Postgres.
+     * "hrdbdepart0_. DEPT_ID =?", so only the compact form reads the same on HSQLDB, Postgres and MySQL.
      */
     private static String compact(String sql) {
         return normalized(sql).replace(" ", "");

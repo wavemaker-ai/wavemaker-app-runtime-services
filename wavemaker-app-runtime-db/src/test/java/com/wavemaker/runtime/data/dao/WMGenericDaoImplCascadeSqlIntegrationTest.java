@@ -120,10 +120,11 @@ class WMGenericDaoImplCascadeSqlIntegrationTest extends AbstractHibernateIntegra
 
     /**
      * Lower case, without quote characters or any whitespace: WMHSQLDialect "quotes" names with spaces, e.g.
-     * "insert into  HRDB_CASCADE_EMPLOYEE  ( EMP_ID , ...", so only this form reads the same on HSQLDB and Postgres.
+     * "insert into  HRDB_CASCADE_EMPLOYEE  ( EMP_ID , ...", and MySQL quotes them with backticks, so only this form
+     * reads the same on HSQLDB, Postgres and MySQL.
      */
     private static String compact(String sql) {
-        return sql.toLowerCase().replace("\"", "").replaceAll("\\s+", "");
+        return sql.toLowerCase().replace("\"", "").replace("`", "").replaceAll("\\s+", "");
     }
 
     private static long countMatching(List<String> sql, String compactRegex) {

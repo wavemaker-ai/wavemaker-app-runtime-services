@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
@@ -49,6 +50,8 @@ class NativeProcedureExecutorIntegrationTest extends AbstractHibernateIntegratio
 
     @BeforeAll
     static void createStoredProcedures() {
+        // MySQL procedures are covered by the MySQL-only tests; these HSQLDB and Postgres procedures have no MySQL form.
+        assumeFalse(isMySql(), "No MySQL version of these procedures");
         hibernateTemplate.execute(session -> {
             session.doWork((java.sql.Connection connection) -> {
                 try (Statement statement = connection.createStatement()) {

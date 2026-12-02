@@ -56,15 +56,17 @@ class WMProcedureExecutorImplIntegrationTest extends AbstractHibernateIntegratio
         hibernateTemplate.execute(session -> {
             session.doWork((Connection connection) -> {
                 try (Statement statement = connection.createStatement()) {
-                    if (isPostgres()) {
+                    switch (testDb()) {
                         // Postgres PROCEDUREs cannot declare a plain OUT parameter at all (only IN/INOUT/
                         // VARIADIC) - a FUNCTION is the real Postgres equivalent here, same translation as
                         // postgres-init/03-procedures.sql's double_value.
-                        statement.execute(
+                        case POSTGRES -> statement.execute(
                             "CREATE FUNCTION double_value(IN x INTEGER, OUT y INTEGER) "
                                 + "LANGUAGE plpgsql AS $$ BEGIN y := x * 2; END; $$");
-                    } else {
-                        statement.execute(
+                        case MYSQL -> statement.execute(
+                            "CREATE PROCEDURE double_value(IN x INTEGER, OUT y INTEGER) "
+                                + "BEGIN SET y = x * 2; END");
+                        default -> statement.execute(
                             "CREATE PROCEDURE double_value(IN x INTEGER, OUT y INTEGER) "
                                 + "MODIFIES SQL DATA "
                                 + "BEGIN ATOMIC "
