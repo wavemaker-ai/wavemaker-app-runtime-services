@@ -41,10 +41,10 @@ class NativeProcedureExecutorRelationshipIntegrationTest extends AbstractHiberna
         hibernateTemplate.execute(session -> {
             session.doWork((java.sql.Connection connection) -> {
                 try (Statement statement = connection.createStatement()) {
-                    if (isPostgres()) {
-                        createPostgresProcedures(statement);
-                    } else {
-                        createHsqldbProcedures(statement);
+                    switch (testDb()) {
+                        case POSTGRES -> createPostgresProcedures(statement);
+                        case MYSQL -> createMySqlProcedures(statement);
+                        default -> createHsqldbProcedures(statement);
                     }
                 }
             });
@@ -84,6 +84,21 @@ class NativeProcedureExecutorRelationshipIntegrationTest extends AbstractHiberna
                 + "LANGUAGE plpgsql AS $$ BEGIN "
                 + "UPDATE task SET done = TRUE WHERE project_id = (SELECT id FROM project WHERE name = project_name); "
                 + "END; $$");
+    }
+
+    // Table names in the entity's case: MySQL on Linux compares them case-sensitively.
+    private static void createMySqlProcedures(Statement statement) throws java.sql.SQLException {
+        statement.execute(
+            "CREATE PROCEDURE count_tasks_for_project(IN project_name VARCHAR(255), OUT task_count INTEGER) "
+                + "BEGIN "
+                + "SELECT COUNT(*) INTO task_count FROM Task t JOIN Project p ON t.project_id = p.id "
+                + "WHERE p.name = project_name; "
+                + "END");
+        statement.execute(
+            "CREATE PROCEDURE mark_project_tasks_done(IN project_name VARCHAR(255)) "
+                + "BEGIN "
+                + "UPDATE Task SET done = TRUE WHERE project_id = (SELECT id FROM Project WHERE name = project_name); "
+                + "END");
     }
 
     private static Project project(String name) {

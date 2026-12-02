@@ -7,14 +7,16 @@
  ******************************************************************************/
 package com.wavemaker.runtime.data.support;
 
+import org.hibernate.dialect.PostgreSQLDialect;
+
 import com.wavemaker.runtime.data.dialect.WMHSQLDialect;
-import com.wavemaker.runtime.data.dialect.WMPostgresSQLDialect;
 
 /**
  * The test databases' dialects, each given the one statement Hibernate's "guid" id generator runs to get a new id.
  * Studio offers its UNIQUE_ID generator only for SQL Server (GeneratorTypeMappingFactory), whose dialect answers
- * "select newid()"; WMHSQLDialect and WMPostgresSQLDialect have none and throw UnsupportedOperationException. Nothing
- * else differs from the production dialects.
+ * "select newid()"; WMHSQLDialect and PostgreSQLDialect have none and throw UnsupportedOperationException. Nothing
+ * else differs from the production dialects. Postgres is Hibernate's PostgreSQLDialect, the one Studio writes for a
+ * Postgres database (PostgresDetails), not WaveMaker's WMPostgresSQLDialect.
  */
 public final class GuidCapableDialects {
 
@@ -28,7 +30,7 @@ public final class GuidCapableDialects {
         }
     }
 
-    public static class Postgres extends WMPostgresSQLDialect {
+    public static class Postgres extends PostgreSQLDialect {
         @Override
         public String getSelectGUIDString() {
             return "select gen_random_uuid()";

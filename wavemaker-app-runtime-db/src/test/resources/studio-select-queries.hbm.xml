@@ -8,6 +8,8 @@
       select count(*) from (...) wmTempTable, for HQL it becomes select count(*) from ...;
     - <name>__identifier, generated when the response has identifier columns: QueryCodegenEntityBuilder wraps the
       query as select * from (...) wmTempTable where "<column>"=:<param>, used to fetch one row (e.g. its Blob).
+      The column is quoted with the dialect's quote character, so on MySQL it is `<column>` (see
+      studioEmployeesByActive__identifierMySql): there "<column>" would be a string and match no row.
     Loaded by AbstractHibernateIntegrationTest; exercised by WMQueryExecutorImplStudioSelectQueriesIntegrationTest.
 -->
 <!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN"
@@ -37,6 +39,33 @@
         ]]>
         <query-param name="active" type="java.lang.Boolean"/>
         <query-param name="id" type="java.lang.Long"/>
+    </sql-query>
+    <sql-query name="studioEmployeesByActive__identifierMySql">
+        <![CDATA[
+        select * from (select id as "id", name as "name", salary as "salary", hireDate as "hireDate" from Employee where active = :active) wmTempTable where `id`=:id
+        ]]>
+        <query-param name="active" type="java.lang.Boolean"/>
+        <query-param name="id" type="java.lang.Long"/>
+    </sql-query>
+
+    <!-- MySQL only (MySqlColumnTypesIntegrationTest): a query over MySQL's own column types as Studio generates it for
+         MySQL, the names in backticks and each column's scalar type as Studio maps it (YEAR to a Short). -->
+    <sql-query name="mysqlTypedRows">
+        <![CDATA[
+        select ROW_ID as `rowId`, FLAG as `flag`, MADE_YEAR as `madeYear`, OPENS_AT as `opensAt`, ATTRIBUTES as `attributes`, NAME as `name`, OPENED_ON as `openedOn` from HRDB_MYSQL_TYPED_ROW order by ROW_ID
+        ]]>
+        <return-scalar column="rowId" type="java.lang.Integer"/>
+        <return-scalar column="flag" type="java.lang.Boolean"/>
+        <return-scalar column="madeYear" type="java.lang.Short"/>
+        <return-scalar column="opensAt" type="java.sql.Time"/>
+        <return-scalar column="attributes" type="java.lang.String"/>
+        <return-scalar column="name" type="java.lang.String"/>
+        <return-scalar column="openedOn" type="java.sql.Date"/>
+    </sql-query>
+    <sql-query name="mysqlTypedRows__count">
+        <![CDATA[
+        select count(*) from (select ROW_ID as `rowId`, FLAG as `flag`, MADE_YEAR as `madeYear`, OPENS_AT as `opensAt`, ATTRIBUTES as `attributes`, NAME as `name`, OPENED_ON as `openedOn` from HRDB_MYSQL_TYPED_ROW order by ROW_ID) wmTempTable
+        ]]>
     </sql-query>
 
     <query name="studioHqlEmployeeNamesByActive">
