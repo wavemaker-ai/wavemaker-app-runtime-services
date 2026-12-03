@@ -99,7 +99,7 @@ public class AppRuntimeServiceImpl implements AppRuntimeService {
             InputStream resourceAsStream = Thread.currentThread().getContextClassLoader().getResourceAsStream("themes-config.json");
             if (resourceAsStream != null) {
                 try {
-                    activeTheme = new ObjectMapper().readTree(resourceAsStream).get("activeTheme").asText();
+                    activeTheme = new ObjectMapper().readTree(resourceAsStream).get("activeTheme").asString();
                 } catch (JacksonException e) {
                     logger.error("Error while reading themes-config.json file", e);
                     throw new WMRuntimeException(e);
