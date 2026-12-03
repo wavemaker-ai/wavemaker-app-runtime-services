@@ -57,8 +57,13 @@ public class HttpRequestUtils {
         httpServletResponse.setStatus(httpResponseDetails.getStatusCode());
         HttpHeaders responseHeaders = httpResponseDetails.getHeaders();
         for (Map.Entry<String, List<String>> responseHeaderEntry : responseHeaders.headerSet()) {
-            for (String responseHeaderValue : responseHeaderEntry.getValue()) {
-                httpServletResponse.setHeader(responseHeaderEntry.getKey(), responseHeaderValue);
+            List<String> responseHeaderValues = responseHeaderEntry.getValue();
+            for (int i = 0; i < responseHeaderValues.size(); i++) {
+                if (i == 0) {
+                    httpServletResponse.setHeader(responseHeaderEntry.getKey(), responseHeaderValues.get(i));
+                } else {
+                    httpServletResponse.addHeader(responseHeaderEntry.getKey(), responseHeaderValues.get(i));
+                }
             }
         }
         InputStream inputStream = httpResponseDetails.getBody();

@@ -56,6 +56,20 @@ public class HttpRequestUtilTest {
     }
 
     @Test
+    public void writeResponseKeepsEveryValueOfARepeatedHeader() throws IOException {
+        HttpResponseDetails httpResponseDetails = new HttpResponseDetails();
+        httpResponseDetails.setStatusCode(200);
+        httpResponseDetails.getHeaders().add("Set-Cookie", "a=1");
+        httpResponseDetails.getHeaders().add("Set-Cookie", "b=2");
+        HttpServletResponse httpServletResponse = Mockito.mock(HttpServletResponse.class);
+
+        HttpRequestUtils.writeResponse(httpResponseDetails, httpServletResponse);
+
+        Mockito.verify(httpServletResponse).setHeader("Set-Cookie", "a=1");
+        Mockito.verify(httpServletResponse).addHeader("Set-Cookie", "b=2");
+    }
+
+    @Test
     public void formMessageWritesNonStringValuesAsStrings() throws IOException {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("count", 5);
