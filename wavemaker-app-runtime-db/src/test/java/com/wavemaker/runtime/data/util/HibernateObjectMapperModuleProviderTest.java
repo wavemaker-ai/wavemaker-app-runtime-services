@@ -14,6 +14,8 @@
  ******************************************************************************/
 package com.wavemaker.runtime.data.util;
 
+import java.sql.Date;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.hibernate.collection.spi.PersistentBag;
@@ -31,6 +33,37 @@ public class HibernateObjectMapperModuleProviderTest {
         parent.setChildren(new PersistentBag());
         String json = WMObjectMapper.getInstance().writeValueAsString(parent);
         Assertions.assertEquals("{\"children\":null}", json);
+    }
+
+    @Test
+    public void wmDateSerializersStillApplyWithTheHibernateModule() throws Exception {
+        Dated dated = new Dated();
+        dated.setDate(Date.valueOf("2026-12-03"));
+        dated.setDateTime(LocalDateTime.of(2026, 12, 3, 10, 15, 30));
+        String json = WMObjectMapper.getInstance().writeValueAsString(dated);
+        Assertions.assertEquals("{\"date\":\"2026-12-03\",\"dateTime\":\"2026-12-03T10:15:30\"}", json);
+    }
+
+    public static class Dated {
+
+        private Date date;
+        private LocalDateTime dateTime;
+
+        public Date getDate() {
+            return date;
+        }
+
+        public void setDate(Date date) {
+            this.date = date;
+        }
+
+        public LocalDateTime getDateTime() {
+            return dateTime;
+        }
+
+        public void setDateTime(LocalDateTime dateTime) {
+            this.dateTime = dateTime;
+        }
     }
 
     public static class Parent {

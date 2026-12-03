@@ -314,16 +314,17 @@ public class WMObjectMapper extends JsonMapper {
             .enable(MapperFeature.DEFAULT_VIEW_INCLUSION)
             .defaultSerializationView(Object.class)
             // mixing to ignore pageable field from page response.
-            .addMixIn(Slice.class, SliceMixin.class)
+            .addMixIn(Slice.class, SliceMixin.class);
+
+        addProviderModules(builder, ServiceLoader.load(WMObjectMapperModuleProvider.class, WMObjectMapper.class.getClassLoader()).iterator());
+
+        return builder
             .addModule(module)
             .addModule(javaTimeModule)
             .addModule(new WMJacksonModule(false))
             .addModule(dateModule)
-            .propertyNamingStrategy(PROPERTY_NAMING_STRATEGY);
-
-        addProviderModules(builder, ServiceLoader.load(WMObjectMapperModuleProvider.class, WMObjectMapper.class.getClassLoader()).iterator());
-
-        return builder.build();
+            .propertyNamingStrategy(PROPERTY_NAMING_STRATEGY)
+            .build();
     }
 
     static void addProviderModules(JsonMapper.Builder builder, Iterator<WMObjectMapperModuleProvider> providers) {
