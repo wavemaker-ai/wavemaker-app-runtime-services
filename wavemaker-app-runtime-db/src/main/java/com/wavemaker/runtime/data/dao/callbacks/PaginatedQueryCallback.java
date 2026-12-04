@@ -52,6 +52,11 @@ public class PaginatedQueryCallback<R> implements Function<Session, Page<R>> {
 
     @Override
     public Page<R> apply(final Session session) {
+        // The select runs before the count: a failed statement aborts a Postgres transaction, so a count that failed
+        // first would make the select fail with "current transaction is aborted" instead of its own result or error.
+        final Query<R> selectQuery = queryProvider.getQuery(session, pageable, parametersProvider);
+        final List<R> result = selectQuery.list();
+
         final Optional<Query<Number>> countQuery = queryProvider.getCountQuery(session, parametersProvider);
         long count = Integer.MAX_VALUE;
         try {
@@ -64,8 +69,6 @@ public class PaginatedQueryCallback<R> implements Function<Session, Page<R>> {
         } catch (Exception e) {
             LOGGER.warn("Count query execution failed, returning max value", e);
         }
-        final Query<R> selectQuery = queryProvider.getQuery(session, pageable, parametersProvider);
-        final List<R> result = selectQuery.list();
 
         return new PageImpl<>(result, pageable, count);
     }

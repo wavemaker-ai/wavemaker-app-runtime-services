@@ -188,10 +188,10 @@ class WMGenericDaoImplRelationshipSqlIntegrationTest extends AbstractHibernateIn
         Page<HrdbEmployee>[] page = new Page[1];
         List<String> sql = sqlOf(() -> page[0] = employeeDao.searchByQuery(query, PageRequest.of(0, 1, Sort.by("firstName"))));
 
-        // A count, then the page, both reading DEPT_ID on the employee table: the department table is not joined.
+        // The page, then a count, both reading DEPT_ID on the employee table: the department table is not joined.
         assertEquals(2, sql.size(), String.join("\n", sql));
-        assertMatches("selectcount\\([^)]*\\).*" + FROM_EMPLOYEE + "where[a-z0-9_]+\\.dept_id=\\?", sql.get(0));
-        assertMatches("select.*" + FROM_EMPLOYEE + "where[a-z0-9_]+\\.dept_id=\\?orderby.*", sql.get(1));
+        assertMatches("select.*" + FROM_EMPLOYEE + "where[a-z0-9_]+\\.dept_id=\\?orderby.*", sql.get(0));
+        assertMatches("selectcount\\([^)]*\\).*" + FROM_EMPLOYEE + "where[a-z0-9_]+\\.dept_id=\\?", sql.get(1));
         sql.forEach(statement -> assertFalse(compact(statement).contains("join"), statement));
         // Page size 1 against 2 matches, so the total can only be right if the count query is.
         assertEquals(2, page[0].getTotalElements());

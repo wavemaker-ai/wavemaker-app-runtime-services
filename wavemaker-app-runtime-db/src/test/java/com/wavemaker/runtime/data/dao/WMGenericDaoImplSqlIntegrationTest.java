@@ -423,7 +423,7 @@ class WMGenericDaoImplSqlIntegrationTest extends AbstractHibernateIntegrationTes
     // ---- findAll(String, Pageable) (ServiceImpl.findAll: wmGenericDao.searchByQuery) ----
 
     @Test
-    void searchByQuerySendsACountThenASelectBothCarryingTheWmqlCondition() {
+    void searchByQuerySendsASelectThenACountBothCarryingTheWmqlCondition() {
         threeDepartments();
 
         Page<HrdbDepartment>[] page = new Page[1];
@@ -431,8 +431,8 @@ class WMGenericDaoImplSqlIntegrationTest extends AbstractHibernateIntegrationTes
             dao.searchByQuery("budget > 250000", PageRequest.of(0, 1, Sort.by("name"))));
 
         assertEquals(2, sql.size(), String.join("\n", sql));
-        assertMatches("selectcount\\([^)]*\\).*from" + TABLE + ALIAS + "where[a-z0-9_]+\\.budget>\\?", sql.get(0));
-        assertMatches(SELECT_FROM_TABLE + "where[a-z0-9_]+\\.budget>\\?orderby[a-z0-9_]+\\.name(asc)?.*", sql.get(1));
+        assertMatches(SELECT_FROM_TABLE + "where[a-z0-9_]+\\.budget>\\?orderby[a-z0-9_]+\\.name(asc)?.*", sql.get(0));
+        assertMatches("selectcount\\([^)]*\\).*from" + TABLE + ALIAS + "where[a-z0-9_]+\\.budget>\\?", sql.get(1));
         assertEquals(2, page[0].getTotalElements());
         assertEquals(List.of("Engineering"), names(page[0].getContent()));
     }
