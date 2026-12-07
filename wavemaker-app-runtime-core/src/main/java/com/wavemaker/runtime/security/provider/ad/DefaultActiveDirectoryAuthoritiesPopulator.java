@@ -18,10 +18,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 
+import javax.naming.ldap.LdapName;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ldap.core.DirContextOperations;
-import org.springframework.ldap.core.DistinguishedName;
+import org.springframework.ldap.support.LdapUtils;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -51,7 +53,8 @@ public class DefaultActiveDirectoryAuthoritiesPopulator implements ActiveDirecto
         ArrayList<GrantedAuthority> authorities = new ArrayList<>(groups.length);
 
         for (String group : groups) {
-            authorities.add(new SimpleGrantedAuthority("ROLE_" + new DistinguishedName(group).removeLast().getValue()));
+            LdapName groupName = LdapUtils.newLdapName(group);
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + groupName.getRdn(groupName.size() - 1).getValue().toString()));
         }
 
         return authorities;

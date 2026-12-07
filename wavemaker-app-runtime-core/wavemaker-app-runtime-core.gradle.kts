@@ -62,6 +62,9 @@ dependencies {
     testImplementation(appDependenciesLibs.spring.security.saml2.service.provider)
     testImplementation(appDependenciesLibs.spring.security.oauth2.resource.server)
     testImplementation(appDependenciesLibs.opensaml.saml.impl)
+    testImplementation(appDependenciesLibs.spring.security.oauth2.client)
+    testImplementation(appDependenciesLibs.spring.security.oauth2.jose)
+    testImplementation(appDependenciesLibs.spring.security.oauth2.resource.server)
     compileOnly(appDependenciesLibs.spring.contextSupport)
     compileOnly(appDependenciesLibs.spring.security.cas)
     compileOnly(appDependenciesLibs.spring.security.ldap)
@@ -71,7 +74,7 @@ dependencies {
     compileOnly(appDependenciesLibs.spring.security.saml2.service.provider)
     compileOnly(appDependenciesLibs.spring.session.jdbc)
     compileOnly(appDependenciesLibs.mongodb.driver.sync)
-    compileOnly(appDependenciesLibs.spring.session.data.mongodb)
+    compileOnly(appDependenciesLibs.mongodb.spring.session)
     compileOnly(appDependenciesLibs.spring.session.data.redis)
     implementation(appDependenciesLibs.jakarta.xml.bind.api) {
         because("Used for getting jakarta xml bind packages, but previously javax bind api used to be loaded in app runtime core")
@@ -90,12 +93,12 @@ dependencies {
 tasks {
     processResources {
         inputs.files(runtimeDependencies.files)
+        val resourcesDir : File = sourceSets.main.get().output.resourcesDir!!
         doLast {
             var content = ""
-            project.configurations["runtimeDependencies"].resolvedConfiguration.resolvedArtifacts.forEach {
+            runtimeDependencies.resolvedConfiguration.resolvedArtifacts.forEach {
                 content+=it.moduleVersion.toString()+"\n"
             }
-            val resourcesDir : File = sourceSets.main.get().output.resourcesDir!!
             resourcesDir.mkdirs()
             File(resourcesDir, "app-runtime-dependencies.txt").writeText(content)
         }

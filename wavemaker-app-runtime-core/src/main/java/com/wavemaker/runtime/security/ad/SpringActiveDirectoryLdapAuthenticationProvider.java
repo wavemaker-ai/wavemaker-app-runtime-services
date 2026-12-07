@@ -28,12 +28,12 @@ import javax.naming.OperationNotSupportedException;
 import javax.naming.directory.DirContext;
 import javax.naming.directory.SearchControls;
 import javax.naming.ldap.InitialLdapContext;
+import javax.naming.ldap.LdapName;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.ldap.core.DirContextOperations;
-import org.springframework.ldap.core.DistinguishedName;
 import org.springframework.ldap.core.support.DefaultDirObjectFactory;
 import org.springframework.ldap.support.LdapUtils;
 import org.springframework.security.authentication.AccountExpiredException;
@@ -175,7 +175,8 @@ public class SpringActiveDirectoryLdapAuthenticationProvider extends AbstractLda
         ArrayList<GrantedAuthority> authorities = new ArrayList<>(groups.length);
 
         for (String group : groups) {
-            authorities.add(new SimpleGrantedAuthority(new DistinguishedName(group).removeLast().getValue()));
+            LdapName groupName = LdapUtils.newLdapName(group);
+            authorities.add(new SimpleGrantedAuthority(groupName.getRdn(groupName.size() - 1).getValue().toString()));
         }
 
         return authorities;
