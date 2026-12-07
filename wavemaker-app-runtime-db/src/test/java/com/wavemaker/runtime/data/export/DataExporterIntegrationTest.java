@@ -23,7 +23,6 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.hibernate.query.Query;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import com.wavemaker.runtime.commons.file.model.ExportType;
@@ -233,12 +232,9 @@ class DataExporterIntegrationTest extends AbstractHibernateIntegrationTest {
     }
 
     @Test
-    @Tag("known-bug")
     void exportingAllFieldsWithADateValueWritesTheDate() {
-        // Known bug: with no field selection every field is exported, and a LocalDate is expanded like a relationship
-        // into its internal fields (see DataExporterRelationshipIntegrationTest). Reading the first of those,
-        // serialVersionUID, has no getter, so a row whose date is set fails with a NullPointerException. Enum fields
-        // hit the same problem.
+        // With no field selection every field is exported; a LocalDate must be one column, not expanded like a
+        // relationship into its internal fields (serialVersionUID has no getter and failed the export).
         Employee employee = new Employee();
         employee.setName("Alice");
         employee.setHireDate(LocalDate.of(2024, 3, 15));
@@ -254,10 +250,8 @@ class DataExporterIntegrationTest extends AbstractHibernateIntegrationTest {
     }
 
     @Test
-    @Tag("known-bug")
     void aLargeNumberIsWrittenWithAllItsDigitsInCsv() throws IOException {
-        // Known bug: numbers are written to the workbook as a double, and the CSV conversion formats them with Excel's
-        // "General" format, which switches to scientific notation past 11 characters (1.23457E+11), losing the digits.
+        // Excel's "General" format would switch to scientific notation past 11 characters (1.23457E+11).
         Employee employee = new Employee();
         employee.setName("Alice");
         employee.setSalary(new BigDecimal("123456789012.34"));

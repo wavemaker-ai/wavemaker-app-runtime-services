@@ -14,26 +14,21 @@
  ******************************************************************************/
 package com.wavemaker.runtime.data.export;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.List;
 
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
-import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.ss.util.CellUtil;
 import org.apache.poi.xssf.streaming.SXSSFSheet;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 
 import com.wavemaker.commons.MessageResource;
 import com.wavemaker.commons.WMRuntimeException;
-import com.wavemaker.commons.io.File;
 import com.wavemaker.commons.util.WMIOUtils;
 import com.wavemaker.runtime.commons.file.model.ExportType;
-import com.wavemaker.runtime.data.export.util.CSVConverterUtil;
+import com.wavemaker.runtime.data.export.util.CSVRowWriter;
 import com.wavemaker.runtime.data.export.util.DataSourceExporterUtil;
 
 /**
@@ -58,13 +53,17 @@ public class ExportBuilder {
     }
 
     public void build(OutputStream outputStream) {
+        if (options.getExportType() == ExportType.CSV) {
+            buildCsv(outputStream);
+            return;
+        }
         SXSSFWorkbook workbook = null;
         try {
             workbook = new SXSSFWorkbook();
             cellStyles = new ExportCellStyles(workbook);
             SXSSFSheet spreadSheet = workbook.createSheet("Data");
             fillSheet(spreadSheet);
-            exportWorkbook(workbook, options.getExportType(), outputStream);
+            workbook.write(outputStream);
         } catch (Exception e) {
             throw new WMRuntimeException(MessageResource.create("com.wavemaker.runtime.export.building.error"), e);
         } finally {
@@ -75,29 +74,22 @@ public class ExportBuilder {
         }
     }
 
-    private void exportWorkbook(final Workbook workbook, final ExportType exportType, OutputStream outputStream) {
+    // CSV is written row by row from the query results: going through a workbook would hold every row in memory
+    // and format numbers with the spreadsheet's General format, which switches to scientific notation.
+    private void buildCsv(OutputStream outputStream) {
         try {
-            if (exportType == ExportType.EXCEL) {
-                workbook.write(outputStream);
-            } else if (exportType == ExportType.CSV) {
-                // to support larger data files we are using SXSSFWorkbook
-                final File tempFile = WMIOUtils.createTempFile("export", "excel_csv");
-                try {
-                    try (OutputStream tos = tempFile.getContent().asOutputStream()) {
-                        workbook.write(tos);
-                    }
-                    try (InputStream inputStream = tempFile.getContent().asInputStream();
-                         Workbook tempWorkbook = WorkbookFactory.create(inputStream)) {
-                        CSVConverterUtil csvConverterUtil = new CSVConverterUtil(tempWorkbook);
-                        csvConverterUtil.convert(outputStream);
-                    }
-                } finally {
-                    tempFile.delete();
+            CSVRowWriter csvWriter = new CSVRowWriter(outputStream);
+            csvWriter.writeRow(optionsStrategy.getDisplayNames());
+            while (queryExtractor.next()) {
+                final Object dataObject = queryExtractor.getCurrentRow();
+                if (dataObject == null) {
+                    throw new WMRuntimeException(MessageResource.create("com.wavemaker.runtime.report.generation.failed"));
                 }
-
+                csvWriter.writeRow(optionsStrategy.readRowData(dataObject));
             }
-        } catch (IOException e) {
-            throw new WMRuntimeException(MessageResource.create("com.wavemaker.runtime.data.exporting.error"), e);
+            csvWriter.flush();
+        } catch (Exception e) {
+            throw new WMRuntimeException(MessageResource.create("com.wavemaker.runtime.export.building.error"), e);
         }
     }
 

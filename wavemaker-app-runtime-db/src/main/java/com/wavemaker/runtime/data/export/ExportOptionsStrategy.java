@@ -15,6 +15,8 @@
 package com.wavemaker.runtime.data.export;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.time.temporal.Temporal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -90,9 +92,12 @@ public class ExportOptionsStrategy {
         try {
             List<FieldInfo> fieldInfos = new ArrayList<>();
             for (final Field field : dataClass.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers())) {
+                    continue;
+                }
                 String fieldName = field.getName();
                 final Class<?> type = field.getType();
-                if (JavaTypeUtils.isKnownType(type)) {
+                if (isSimpleValueType(type)) {
                     if (StringUtils.isNotBlank(prefix)) {
                         fieldName = prefix + '.' + fieldName;
                     }
@@ -106,6 +111,11 @@ public class ExportOptionsStrategy {
             throw new WMRuntimeException(
                 MessageResource.create("com.wavemaker.runtime.unexpected.exportOptions.generation.error"), e);
         }
+    }
+
+    // java.time values and enums are single column values, not relationships to expand into their own fields.
+    private static boolean isSimpleValueType(Class<?> type) {
+        return JavaTypeUtils.isKnownType(type) || Temporal.class.isAssignableFrom(type) || type.isEnum();
     }
 
     private String getDisplayName(FieldInfo fieldInfo) {
