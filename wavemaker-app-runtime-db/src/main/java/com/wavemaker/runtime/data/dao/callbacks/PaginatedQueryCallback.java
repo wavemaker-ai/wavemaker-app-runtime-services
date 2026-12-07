@@ -18,15 +18,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 
-import jakarta.persistence.PersistenceException;
-
 import org.hibernate.Session;
 import org.hibernate.query.Query;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.support.PageableExecutionUtils;
 
 import com.wavemaker.runtime.data.dao.query.providers.PaginatedQueryProvider;
 import com.wavemaker.runtime.data.dao.query.providers.ParametersProvider;
@@ -37,7 +34,6 @@ import com.wavemaker.runtime.data.dao.query.providers.ParametersProvider;
  */
 public class PaginatedQueryCallback<R> implements Function<Session, Page<R>> {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(PaginatedQueryCallback.class);
     private final PaginatedQueryProvider<R> queryProvider;
     private final ParametersProvider parametersProvider;
     private final Pageable pageable;
@@ -58,18 +54,12 @@ public class PaginatedQueryCallback<R> implements Function<Session, Page<R>> {
         final List<R> result = selectQuery.list();
 
         final Optional<Query<Number>> countQuery = queryProvider.getCountQuery(session, parametersProvider);
-        long count = Integer.MAX_VALUE;
-        try {
-            Optional<Number> countOptional = countQuery.flatMap(Query::uniqueResultOptional);
-            if (countOptional.isPresent()) {
-                count = countOptional.get().longValue();
-            }
-        } catch (PersistenceException e) {
-            LOGGER.warn("Count query execution failed, returning max value ERROR: {}", e.getMessage());
-        } catch (Exception e) {
-            LOGGER.warn("Count query execution failed, returning max value", e);
+        if (countQuery.isEmpty()) {
+            return new PageImpl<>(result, pageable, Integer.MAX_VALUE);
         }
-
-        return new PageImpl<>(result, pageable, count);
+        // The count runs only when the page does not already give the total. A failed count is not caught: Hibernate
+        // marks the transaction rollback-only on that failure, so it could not commit anyway; the caller gets the error.
+        return PageableExecutionUtils.getPage(result, pageable,
+            () -> countQuery.get().uniqueResultOptional().map(Number::longValue).orElse((long) Integer.MAX_VALUE));
     }
 }

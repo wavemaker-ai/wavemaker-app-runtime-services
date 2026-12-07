@@ -18,6 +18,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.hibernate.exception.SQLGrammarException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
@@ -34,7 +36,9 @@ import com.wavemaker.runtime.data.support.entity.Employee;
 import com.wavemaker.runtime.data.support.entity.TypedRecord;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -132,6 +136,42 @@ class WMQueryExecutorImplNativeSqlIntegrationTest extends AbstractHibernateInteg
 
         assertEquals(3, page.getTotalElements());
         assertTrue(page.getContent().isEmpty());
+    }
+
+    @Test
+    void aFirstPageThatHoldsEveryRowGivesTheTotalWithoutRunningTheCountQuery() {
+        for (int i = 0; i < 3; i++) {
+            newEmployee("Employee" + i, true);
+        }
+        flushAndClear();
+
+        RuntimeQuery nativeQuery = new RuntimeQuery("select name as \"name\" from Employee", true, QueryType.SELECT,
+            List.of());
+        // A count query that cannot run: the call only succeeds if the count is skipped.
+        nativeQuery.setCountQueryString("select count(*) from no_such_table");
+        Page<Object> page = executor.executeRuntimeQuery(nativeQuery, PageRequest.of(0, 10));
+
+        assertEquals(3, page.getTotalElements());
+        assertEquals(3, page.getContent().size());
+    }
+
+    @Test
+    void aCountQueryThatFailsFailsTheCallWithTheDatabaseError() {
+        for (int i = 0; i < 3; i++) {
+            newEmployee("Employee" + i, true);
+        }
+        flushAndClear();
+
+        RuntimeQuery nativeQuery = new RuntimeQuery("select name as \"name\" from Employee", true, QueryType.SELECT,
+            List.of());
+        nativeQuery.setCountQueryString("select count(*) from no_such_table");
+
+        // Page size 1 against 3 rows, so the count has to run. Its failure marks the transaction rollback-only, so
+        // the call fails with that error instead of returning rows it could not commit.
+        RuntimeException e = assertThrows(RuntimeException.class,
+            () -> executor.executeRuntimeQuery(nativeQuery, PageRequest.of(0, 1)));
+        assertNotNull(ExceptionUtils.throwableOfType(e, SQLGrammarException.class), () -> ExceptionUtils.getStackTrace(e));
+        assertTrue(currentSession().getTransaction().getRollbackOnly());
     }
 
     @Test
