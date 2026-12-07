@@ -60,6 +60,7 @@ dependencies {
     testImplementation(appDependenciesLibs.test.mockito.core)
     testImplementation(appDependenciesLibs.test.spring.test)
     testImplementation(appDependenciesLibs.spring.security.saml2.service.provider)
+    testImplementation(appDependenciesLibs.spring.security.oauth2.resource.server)
     testImplementation(appDependenciesLibs.opensaml.saml.impl)
     compileOnly(appDependenciesLibs.spring.contextSupport)
     compileOnly(appDependenciesLibs.spring.security.cas)

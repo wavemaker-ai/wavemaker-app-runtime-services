@@ -18,6 +18,7 @@ package com.wavemaker.runtime.security.provider.authoritiesprovider;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import com.wavemaker.app.security.models.config.openid.OpenIdProviderConfig;
@@ -38,8 +39,12 @@ public class OpenidAuthoritiesProviderManager {
     @Autowired
     private OpenIdProviderConfigRegistry openIdProviderConfigRegistry;
 
+    /*
+     * The factory comes from wavemaker-app-runtime-db, which an app without a data service does not have. It is needed
+     * only for database role mapping, so it is resolved when such a provider is first used, not at startup.
+     */
     @Autowired
-    private DatabaseQueryExecutorFactory databaseQueryExecutorFactory;
+    private ObjectProvider<DatabaseQueryExecutorFactory> databaseQueryExecutorFactory;
 
     public AuthoritiesProvider getAuthoritiesProvider(String providerId) {
         OpenIdProviderConfig openIdProviderConfig = openIdProviderConfigRegistry.getOpenIdProviderConfig(providerId);
@@ -66,7 +71,7 @@ public class OpenidAuthoritiesProviderManager {
     private AuthoritiesProvider getDatabaseAuthoritiesProvider(DatabaseRoleMappingConfig databaseRoleMappingConfig) {
         DefaultAuthoritiesProviderImpl defaultAuthoritiesProvider = new DefaultAuthoritiesProviderImpl();
         defaultAuthoritiesProvider.setServiceName(databaseRoleMappingConfig.getModelName());
-        defaultAuthoritiesProvider.setExecutorFactory(databaseQueryExecutorFactory);
+        defaultAuthoritiesProvider.setExecutorFactory(databaseQueryExecutorFactory.getObject());
         defaultAuthoritiesProvider.setHql(databaseRoleMappingConfig.getQueryType() == RoleQueryType.HQL);
         defaultAuthoritiesProvider.setAuthoritiesByUsernameQuery(databaseRoleMappingConfig.getRoleQuery());
         return defaultAuthoritiesProvider;

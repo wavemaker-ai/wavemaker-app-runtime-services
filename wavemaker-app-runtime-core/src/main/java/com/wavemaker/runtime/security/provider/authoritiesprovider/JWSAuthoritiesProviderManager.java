@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 
@@ -36,8 +37,12 @@ public class JWSAuthoritiesProviderManager {
     @Autowired
     private Environment environment;
 
+    /*
+     * The factory comes from wavemaker-app-runtime-db, which an app without a data service does not have. It is needed
+     * only for database role mapping, so it is resolved when such a provider is first used, not at startup.
+     */
     @Autowired
-    private DatabaseQueryExecutorFactory databaseQueryExecutorFactory;
+    private ObjectProvider<DatabaseQueryExecutorFactory> databaseQueryExecutorFactory;
 
     public AuthoritiesProvider getAuthoritiesProvider(String providerId) {
         return this.authoritiesProviders.computeIfAbsent(providerId, authoritiesProvider -> {
@@ -51,7 +56,7 @@ public class JWSAuthoritiesProviderManager {
         defaultAuthoritiesProvider.setRolePrefix("ROLE_");
         defaultAuthoritiesProvider.setAuthoritiesByUsernameQuery(environment.getProperty(SECURITY_PROVIDERS_JWS + providerId + ".database.rolesByUsernameQuery"));
         defaultAuthoritiesProvider.setServiceName(environment.getProperty(SECURITY_PROVIDERS_JWS + providerId + ".database.modelName"));
-        defaultAuthoritiesProvider.setExecutorFactory(databaseQueryExecutorFactory);
+        defaultAuthoritiesProvider.setExecutorFactory(databaseQueryExecutorFactory.getObject());
         return defaultAuthoritiesProvider;
     }
 }
