@@ -27,7 +27,7 @@ public class Role {
 
     @JsonProperty
     private String description;
-    private final RoleConfig roleConfig;
+    private RoleConfig roleConfig;
 
     public Role() {
         this.roleConfig = new RoleConfig();
