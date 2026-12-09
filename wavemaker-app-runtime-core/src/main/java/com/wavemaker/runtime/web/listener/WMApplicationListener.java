@@ -50,6 +50,13 @@ public class WMApplicationListener implements ServletContextListener {
 
     private static final String APPLICATION = "APPLICATION";
 
+    /**
+     * @deprecated trailing-slash matching on /services/* will be removed in a later release; call the URLs without
+     * the trailing slash.
+     */
+    @Deprecated(since = "12.2", forRemoval = true)
+    private static final String USE_TRAILING_SLASH_MATCH = "app.request.useTrailingSlashMatch";
+
     @Override
     public void contextInitialized(ServletContextEvent sce) {
         AppRuntimeService appRuntimeService = WMAppContext.getInstance().getSpringBean("appRuntimeService");
@@ -112,7 +119,8 @@ public class WMApplicationListener implements ServletContextListener {
         FilterRegistration.Dynamic springEncodingFilter = registerDelegatingFilterProxyFilter(servletContext, "springEncodingFilter");
         springEncodingFilter.addMappingForUrlPatterns(null, false, "/*");
 
-        if (WMAppContext.getInstance().getSpringBean(Environment.class).getProperty("app.request.useTrailingSlashMatch", Boolean.class, false)) {
+        if (WMAppContext.getInstance().getSpringBean(Environment.class).getProperty(USE_TRAILING_SLASH_MATCH, Boolean.class, false)) {
+            logger.warn("{} is deprecated and will be removed in a later release; call the URLs without the trailing slash", USE_TRAILING_SLASH_MATCH);
             FilterRegistration.Dynamic trailingSlashFilter = registerFilter(servletContext, "trailingSlashFilter",
                 UrlHandlerFilter.trailingSlashHandler("/**").wrapRequest().build());
             trailingSlashFilter.addMappingForUrlPatterns(null, false, "/services/*");
