@@ -27,6 +27,8 @@ import com.wavemaker.runtime.data.support.entity.HrdbDepartment;
 import com.wavemaker.runtime.data.support.entity.HrdbEmployee;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -180,6 +182,110 @@ class WMGenericDaoImplCascadeSqlIntegrationTest extends AbstractHibernateIntegra
         // @PostPersist ran before the employees' INSERTs, so each went in already pointing at the department.
         Integer deptId = engineering.getDeptId();
         assertEquals(List.of("Ann (" + deptId + ")", "Bob (" + deptId + ")"), employeeRowsOf(deptId));
+    }
+
+    // ---- create with an existing employee or a preset id ----
+    //
+    // The save of Hibernate 5 that 12.1 ran (Session.save with the SAVE_UPDATE cascade) updated a child that already
+    // had a row and ignored an id set on an entity whose id the database generates. Persist takes only new objects and
+    // the cascade is now PERSIST and MERGE, so WMSessionTemplate.save merges such a child and clears such an id first;
+    // without that both fail with "detached entity passed to persist".
+
+    @Test
+    void createOfADepartmentHoldingAnExistingEmployeeMovesThatEmployeeAndInsertsTheNewOne() {
+        HrdbCascadeDepartment sales = createAsTheServiceDoes(engineeringWith(employee("Ann")));
+        Integer salesId = sales.getDeptId();
+        Integer annId = sales.getEmployees().get(0).getEmpId();
+        flushAndClear();
+        // As a REST request delivers it: new, detached objects. Ann has a row already, Cat does not.
+        HrdbCascadeEmployee ann = employee("Annie");
+        ann.setEmpId(annId);
+        HrdbCascadeDepartment research = engineeringWith(ann, employee("Cat"));
+        research.setName("Research");
+
+        List<String> sql = sqlOf(() -> {
+            createAsTheServiceDoes(research);
+            hibernateTemplate.flush();
+        });
+
+        // Research and Cat are inserted; Ann is updated, not inserted a second time.
+        assertEquals(1, countMatching(sql, insertInto("hrdb_cascade_department")), String.join("\n", sql));
+        assertEquals(1, countMatching(sql, insertInto("hrdb_cascade_employee")), String.join("\n", sql));
+        assertEquals(1, countMatching(sql, "update" + SCHEMA + "hrdb_cascade_employeeset.*whereemp_id=\\?"),
+            String.join("\n", sql));
+        Integer researchId = research.getDeptId();
+        assertEquals(List.of("Annie (" + researchId + ")", "Cat (" + researchId + ")"), employeeRowsOf(researchId));
+        assertEquals(List.of(), employeeRowsOf(salesId));
+        assertEquals(2, employeeDao.count());
+    }
+
+    @Test
+    void createOfADepartmentHoldingAnExistingEmployeeThatPointsBackAtItMovesThatEmployee() {
+        // The generated create of a department with an assigned id points each employee at the department before it
+        // calls the DAO (setRelatedProperties in service_impl.ftl), and a client may send the reference too.
+        HrdbCascadeDepartment sales = createAsTheServiceDoes(engineeringWith(employee("Ann")));
+        Integer salesId = sales.getDeptId();
+        Integer annId = sales.getEmployees().get(0).getEmpId();
+        flushAndClear();
+        HrdbCascadeEmployee ann = employee("Annie");
+        ann.setEmpId(annId);
+        HrdbCascadeDepartment research = engineeringWith(ann);
+        research.setName("Research");
+        ann.setDepartment(research);
+
+        createAsTheServiceDoes(research);
+        hibernateTemplate.flush();
+
+        Integer researchId = research.getDeptId();
+        assertEquals(List.of("Annie (" + researchId + ")"), employeeRowsOf(researchId));
+        assertEquals(List.of(), employeeRowsOf(salesId));
+        assertEquals(2, departmentDao.count());
+    }
+
+    @Test
+    void createOfAnIdentityEntityWithItsIdSetInsertsItUnderAGeneratedId() {
+        HrdbCascadeDepartment research = engineeringWith();
+        research.setName("Research");
+        research.setDeptId(4242);
+
+        List<String> sql = sqlOf(() -> {
+            createAsTheServiceDoes(research);
+            hibernateTemplate.flush();
+        });
+
+        // As Hibernate 5 save did: the caller's id is ignored and the database generates one.
+        assertEquals(1, countMatching(sql, insertInto("hrdb_cascade_department")), String.join("\n", sql));
+        assertNotEquals(4242, research.getDeptId());
+        flushAndClear();
+        assertEquals("Research", departmentDao.findById(research.getDeptId()).getName());
+        assertEquals(1, departmentDao.count());
+    }
+
+    @Test
+    void createOfADepartmentHoldingAnEmployeeIdWithNoRowFailsWithAnOptimisticLockingException() {
+        // An id with no row: Hibernate 5 tried to update it and failed at flush (StaleStateException). It must not be
+        // inserted as a new employee.
+        HrdbCascadeEmployee ghost = employee("Ghost");
+        ghost.setEmpId(999_999);
+        HrdbCascadeDepartment research = engineeringWith(ghost, employee("Cat"));
+        research.setName("Research");
+
+        RuntimeException thrown = assertThrows(RuntimeException.class, () -> {
+            createAsTheServiceDoes(research);
+            hibernateTemplate.flush();
+        });
+
+        assertTrue(causedByOptimisticLocking(thrown), thrown.toString());
+    }
+
+    private static boolean causedByOptimisticLocking(Throwable thrown) {
+        for (Throwable cause = thrown; cause != null; cause = cause.getCause()) {
+            String name = cause.getClass().getSimpleName();
+            if (name.contains("OptimisticLock") || name.contains("StaleObjectState") || name.contains("StaleState")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ---- update (cascade replace) ----

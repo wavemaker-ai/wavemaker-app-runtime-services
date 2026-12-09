@@ -15,6 +15,12 @@
 package com.wavemaker.runtime.data.dao;
 
 import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.ListIterator;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -30,6 +36,8 @@ import org.hibernate.Session;
 import org.hibernate.engine.spi.CascadeStyle;
 import org.hibernate.engine.spi.CascadingActions;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.generator.Assigned;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.type.Type;
 import org.springframework.dao.DataAccessException;
@@ -99,9 +107,126 @@ public class WMSessionTemplate {
         }
     }
 
+    /**
+     * Inserts the entity, as the save of Hibernate 5 did. Persist takes only new objects, so two things that save handled
+     * are dealt with first: an id set on an entity whose id is generated is cleared, as save ignored it, and a child of a
+     * cascaded relation that already has a row is replaced by its merged, managed copy, as the SAVE_UPDATE cascade
+     * updated it. A child with a generated id that has no row fails with an {@link OptimisticLockException}, as the
+     * update of that child by Hibernate 5 did.
+     */
     public void save(Object entity) {
         checkTransaction();
-        run(session -> session.persist(entity));
+        run(session -> {
+            clearGeneratedIdentifier(session, entity);
+            replaceExistingChildren(session, entity, Collections.newSetFromMap(new IdentityHashMap<>()));
+            session.persist(entity);
+        });
+    }
+
+    private EntityPersister persisterOf(Object entity) {
+        return getSessionFactory().getMappingMetamodel().getEntityDescriptor(Hibernate.getClass(entity));
+    }
+
+    private static boolean hasGeneratedIdentifier(EntityPersister persister) {
+        return !(persister.getGenerator() instanceof Assigned) && !persister.getIdentifierType().isComponentType();
+    }
+
+    /** Whether the entity carries an id that is not the unsaved value of its id (null, or 0 for a primitive). */
+    private static boolean hasIdentifier(EntityPersister persister, Object entity) {
+        Object id = persister.getIdentifier(entity);
+        return id != null && !Boolean.TRUE.equals(persister.getIdentifierMapping().getUnsavedStrategy().isUnsaved(id));
+    }
+
+    private void clearGeneratedIdentifier(Session session, Object entity) {
+        EntityPersister persister = persisterOf(entity);
+        if (!session.contains(entity) && hasGeneratedIdentifier(persister) && hasIdentifier(persister, entity)) {
+            SharedSessionContractImplementor sessionImplementor = session.unwrap(SharedSessionContractImplementor.class);
+            persister.resetIdentifier(entity, persister.getIdentifier(entity), persister.getVersion(entity), sessionImplementor);
+        }
+    }
+
+    /**
+     * Replaces each child of a relation which cascades persist, and which already has a row, by its merged copy, so
+     * persist meets only new and managed objects. The new children are walked the same way, as persist cascades
+     * through them too.
+     */
+    @SuppressWarnings("unchecked")
+    private void replaceExistingChildren(Session session, Object owner, Set<Object> visited) {
+        if (!visited.add(owner)) {
+            return;
+        }
+        EntityPersister persister = persisterOf(owner);
+        Type[] types = persister.getPropertyTypes();
+        CascadeStyle[] cascadeStyles = persister.getPropertyCascadeStyles();
+        Object[] values = persister.getValues(owner);
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == null || !cascadeStyles[i].doCascade(CascadingActions.PERSIST)) {
+                continue;
+            }
+            if (types[i].isCollectionType()) {
+                if (values[i] instanceof Collection<?> children && Hibernate.isInitialized(children)) {
+                    replaceExistingChildrenIn(session, (Collection<Object>) children, visited);
+                }
+            } else if (types[i].isEntityType()) {
+                Object existing = existingCopy(session, values[i]);
+                if (existing != null) {
+                    persister.setValue(owner, i, existing);
+                } else if (!session.contains(values[i])) {
+                    replaceExistingChildren(session, values[i], visited);
+                }
+            }
+        }
+    }
+
+    private void replaceExistingChildrenIn(Session session, Collection<Object> children, Set<Object> visited) {
+        if (children instanceof List<Object> list) {
+            for (ListIterator<Object> iterator = list.listIterator(); iterator.hasNext(); ) {
+                Object child = iterator.next();
+                Object existing = existingCopy(session, child);
+                if (existing != null) {
+                    iterator.set(existing);
+                } else if (child != null && !session.contains(child)) {
+                    replaceExistingChildren(session, child, visited);
+                }
+            }
+            return;
+        }
+        Map<Object, Object> replacements = new IdentityHashMap<>();
+        for (Object child : children) {
+            Object existing = existingCopy(session, child);
+            if (existing != null) {
+                replacements.put(child, existing);
+            } else if (child != null && !session.contains(child)) {
+                replaceExistingChildren(session, child, visited);
+            }
+        }
+        replacements.forEach((child, existing) -> {
+            children.remove(child);
+            children.add(existing);
+        });
+    }
+
+    /**
+     * The merged, managed copy of a child which already has a row, or null for a child that is new or already
+     * managed. A child with an assigned id and no row is new: persist inserts it, as the SAVE_UPDATE cascade did.
+     */
+    private Object existingCopy(Session session, Object child) {
+        if (child == null || session.contains(child)) {
+            return null;
+        }
+        EntityPersister persister = persisterOf(child);
+        if (!hasIdentifier(persister, child)) {
+            return null;
+        }
+        Object id = persister.getIdentifier(child);
+        if (session.find(Hibernate.getClass(child), id) == null) {
+            if (hasGeneratedIdentifier(persister)) {
+                throw new OptimisticLockException("The entity " + child.getClass().getName() + " with id " + id + " has no row to update");
+            }
+            return null;
+        }
+        // the row is loaded by the find, so the merge only copies the child's values onto it
+        return session.merge(child);
     }
 
     /**
