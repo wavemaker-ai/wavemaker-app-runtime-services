@@ -55,10 +55,8 @@ public class OpaqueTokenSecurityProviderConfiguration implements WMSecurityConfi
     @Bean(name = "nimbusOpaqueTokenIntrospector")
     public OpaqueTokenIntrospector nimbusOpaqueTokenIntrospector() {
         OpaqueTokenProviderConfig opaqueTokenProviderConfig = opaqueTokenProviderConfig();
-        return SpringOpaqueTokenIntrospector.withIntrospectionUri(Objects.requireNonNull(opaqueTokenProviderConfig.getIntrospectionUrl()))
-            .clientId(Objects.requireNonNull(opaqueTokenProviderConfig.getClientId()))
-            .clientSecret(Objects.requireNonNull(opaqueTokenProviderConfig.getClientSecret()))
-            .build();
+        return new SpringOpaqueTokenIntrospector(Objects.requireNonNull(opaqueTokenProviderConfig.getIntrospectionUrl()),
+            Objects.requireNonNull(opaqueTokenProviderConfig.getClientId()), Objects.requireNonNull(opaqueTokenProviderConfig.getClientSecret()));
     }
 
     @Bean(name = "opaqueAuthenticationConverter")
