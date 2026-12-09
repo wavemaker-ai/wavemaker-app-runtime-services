@@ -71,7 +71,7 @@ dependencies {
     compileOnly(appDependenciesLibs.spring.security.saml2.service.provider)
     compileOnly(appDependenciesLibs.spring.session.jdbc)
     compileOnly(appDependenciesLibs.mongodb.driver.sync)
-    compileOnly(appDependenciesLibs.spring.session.data.mongodb)
+    compileOnly(appDependenciesLibs.mongodb.spring.session)
     compileOnly(appDependenciesLibs.spring.session.data.redis)
     implementation(appDependenciesLibs.jakarta.xml.bind.api) {
         because("Used for getting jakarta xml bind packages, but previously javax bind api used to be loaded in app runtime core")
