@@ -81,9 +81,9 @@ public class OpenSamlConfig {
 
     @Bean("saml2AuthenticationRequestResolver")
     public Saml2AuthenticationRequestResolver saml2AuthenticationRequestResolver(RelyingPartyRegistrationResolver relyingPartyRegistrationResolver) {
-        OpenSaml5AuthenticationRequestResolver openSaml4AuthenticationRequestResolver = new OpenSaml5AuthenticationRequestResolver(relyingPartyRegistrationResolver);
-        openSaml4AuthenticationRequestResolver.setRelayStateResolver(SamlUtils::resolveRelayState);
-        return openSaml4AuthenticationRequestResolver;
+        OpenSaml5AuthenticationRequestResolver openSaml5AuthenticationRequestResolver = new OpenSaml5AuthenticationRequestResolver(relyingPartyRegistrationResolver);
+        openSaml5AuthenticationRequestResolver.setRelayStateResolver(SamlUtils::resolveRelayState);
+        return openSaml5AuthenticationRequestResolver;
     }
 
     @Bean("saml2LogoutRequestResolver")
@@ -99,9 +99,9 @@ public class OpenSamlConfig {
 
     @Bean("samlAuthenticationProvider")
     public AuthenticationProvider samlAuthenticationProvider() {
-        OpenSaml5AuthenticationProvider openSaml4AuthenticationProvider = new OpenSaml5AuthenticationProvider();
-        openSaml4AuthenticationProvider.setResponseAuthenticationConverter(customAuthenticationConverter());
-        return openSaml4AuthenticationProvider;
+        OpenSaml5AuthenticationProvider openSaml5AuthenticationProvider = new OpenSaml5AuthenticationProvider();
+        openSaml5AuthenticationProvider.setResponseAuthenticationConverter(customAuthenticationConverter());
+        return openSaml5AuthenticationProvider;
     }
 
     @Bean(name = "samlDelegatingAuthenticationProvider")
