@@ -29,7 +29,7 @@ public class XssStringDeserializer extends StdDeserializer<String> {
     @Override
     public String deserialize(JsonParser jsonParser, DeserializationContext ctxt) {
         XSSSecurityHandler xssSecurityHandler = XSSSecurityHandler.getInstance();
-        String value = jsonParser.getText();
+        String value = jsonParser.getString();
         if (xssSecurityHandler.isInputSanitizationEnabled() && XssContext.isXssEnabled()) {
             return xssSecurityHandler.sanitizeIncomingData(value);
         } else {

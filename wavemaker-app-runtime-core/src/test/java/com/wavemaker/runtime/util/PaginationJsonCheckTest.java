@@ -51,13 +51,13 @@ public class PaginationJsonCheckTest {
 
         Assertions.assertTrue(node.get("sort").isArray());
 
-        Assertions.assertEquals("ASC", node.get("sort").get(0).get("direction").asText());
+        Assertions.assertEquals("ASC", node.get("sort").get(0).get("direction").asString());
 
         Assertions.assertFalse(node.get("sort").get(0).get("ignoreCase").asBoolean());
 
-        Assertions.assertEquals("id", node.get("sort").get(0).get("property").asText());
+        Assertions.assertEquals("id", node.get("sort").get(0).get("property").asString());
 
-        Assertions.assertEquals("NATIVE", node.get("sort").get(0).get("nullHandling").asText());
+        Assertions.assertEquals("NATIVE", node.get("sort").get(0).get("nullHandling").asString());
 
         Assertions.assertTrue(node.get("last").asBoolean());
 
