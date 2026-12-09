@@ -7,17 +7,25 @@
  ******************************************************************************/
 package com.wavemaker.runtime.data.exception.resolver;
 
+import java.sql.SQLException;
+
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.hibernate.QueryException;
+import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.exception.SQLGrammarException;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.InvalidDataAccessResourceUsageException;
 
 import com.wavemaker.commons.MessageResource;
+import com.wavemaker.runtime.data.exception.EntityNotFoundException;
 import com.wavemaker.runtime.data.exception.InvalidQueryException;
 import com.wavemaker.runtime.exception.resolver.ErrorResolution;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DbExceptionResolverTest {
 
@@ -31,5 +39,54 @@ class DbExceptionResolverTest {
         assertEquals(HttpServletResponse.SC_BAD_REQUEST, resolution.getStatus());
         assertSame(MessageResource.INVALID_INPUT, resolution.getMessageResource());
         assertArrayEquals(new Object[]{"At 1:20 and token 'where'"}, resolution.getArgs());
+    }
+
+    @Test
+    void aConstraintViolationIsABadRequestWithTheRootCauseMessage() {
+        ConstraintViolationException exception = new ConstraintViolationException("insert failed",
+            new SQLException("duplicate key value"), "uk_name");
+
+        ErrorResolution resolution = new DbExceptionResolver().tryResolve(exception).orElseThrow();
+
+        assertEquals(HttpServletResponse.SC_BAD_REQUEST, resolution.getStatus());
+        assertSame(MessageResource.UNEXPECTED_ERROR, resolution.getMessageResource());
+        assertArrayEquals(new Object[]{"SQLException: duplicate key value"}, resolution.getArgs());
+    }
+
+    @Test
+    void anSqlGrammarExceptionIsAnInternalServerError() {
+        SQLGrammarException exception = new SQLGrammarException("select failed", new SQLException("bad column"));
+
+        ErrorResolution resolution = new DbExceptionResolver().tryResolve(exception).orElseThrow();
+
+        assertEquals(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, resolution.getStatus());
+        assertSame(MessageResource.UNEXPECTED_ERROR, resolution.getMessageResource());
+    }
+
+    @Test
+    void aQueryExceptionIsABadRequestEvenWhenSpringWrapsIt() {
+        DbExceptionResolver resolver = new DbExceptionResolver();
+        QueryException queryException = new QueryException("unexpected token");
+
+        for (Exception exception : new Exception[]{queryException,
+            new InvalidDataAccessResourceUsageException("wrapped", queryException)}) {
+            ErrorResolution resolution = resolver.tryResolve(exception).orElseThrow();
+
+            assertEquals(HttpServletResponse.SC_BAD_REQUEST, resolution.getStatus());
+            assertSame(MessageResource.INVALID_INPUT, resolution.getMessageResource());
+        }
+    }
+
+    @Test
+    void anEntityNotFoundExceptionIsNotFound() {
+        ErrorResolution resolution = new DbExceptionResolver().tryResolve(new EntityNotFoundException()).orElseThrow();
+
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, resolution.getStatus());
+        assertSame(MessageResource.ENTITY_NOT_FOUND, resolution.getMessageResource());
+    }
+
+    @Test
+    void otherExceptionsAreLeftToTheNextResolver() {
+        assertTrue(new DbExceptionResolver().tryResolve(new IllegalStateException()).isEmpty());
     }
 }
