@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -22,11 +23,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.BeanWrapperImpl;
 
 import com.wavemaker.runtime.data.annotations.ColumnAlias;
-import com.wavemaker.runtime.data.exception.TypeMappingException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Covers use-case-spec scenario "transform-dto-mapping": each row becomes an instance of the target class, and each
@@ -107,29 +106,35 @@ class AliasToMappedClassResultTransformerTest {
         assertEquals(expected, new BeanWrapperImpl(row).getPropertyValue(field));
     }
 
+    // Known bug (runtime-db-tests/text-true-read-as-false): a String reaching a Boolean field goes through
+    // Hibernate's boolean conversion, which only treats "Y" (and "T") as true, so a column that stores booleans as
+    // 'true'/'false' text is read as false without any error. Fails until the bug is fixed.
+    @Tag("known-bug")
     @Test
-    void aTextBooleanIsCurrentlyReadWithHibernatesYesNoRule() {
-        // Bug: a String reaching a Boolean field goes through Hibernate's BooleanTypeDescriptor, which only treats
-        // "Y" (and "T") as true, so a column that stores booleans as 'true'/'false' text is read as false without
-        // any error. This is Hibernate-internal behaviour, so it is likely to change with the Hibernate upgrade.
+    void aTextBooleanIsReadAsTheBooleanItSpells() {
         assertEquals(true, flagFrom("Y"));
         assertEquals(false, flagFrom("N"));
-        assertEquals(false, flagFrom("true"));
+        assertEquals(true, flagFrom("true"));
+        assertEquals(false, flagFrom("false"));
     }
 
+    // Known bug (runtime-db-tests/result-transformer-fails-on-localdate-enum-primitive): only the WaveMaker JavaTypes
+    // are converted. A LocalDate or enum field gets the raw value (a java.sql.Date, a String) and the setter rejects
+    // it with TypeMappingException; a null for a primitive field cannot be set either. Generated DTOs use
+    // java.sql.Date and wrapper types, so this only affects hand-written DTOs. Fails until the bug is fixed.
+    @Tag("known-bug")
     @Test
-    void aLocalDateEnumOrPrimitiveFieldCurrentlyFailsToMap() {
-        // Bug: only the WaveMaker JavaTypes are converted. A LocalDate or enum field gets the raw value (a
-        // java.sql.Date, a String) and the setter rejects it; a null for a primitive field cannot be set either.
-        // Generated DTOs use java.sql.Date and wrapper types, so this only affects hand-written DTOs.
+    void aLocalDateEnumOrPrimitiveFieldIsMapped() {
         AliasToMappedClassResultTransformer typedRows = new AliasToMappedClassResultTransformer(TypedRow.class);
 
-        assertThrows(TypeMappingException.class, () -> typedRows.transformTuple(
-            new Object[]{java.sql.Date.valueOf("2024-03-15")}, new String[]{"day"}));
-        assertThrows(TypeMappingException.class, () -> typedRows.transformTuple(
-            new Object[]{"GREEN"}, new String[]{"color"}));
-        assertThrows(TypeMappingException.class, () -> typedRows.transformTuple(
-            new Object[]{null}, new String[]{"primitive"}));
+        TypedRow withDay = (TypedRow) typedRows.transformTuple(
+            new Object[]{java.sql.Date.valueOf("2024-03-15")}, new String[]{"day"});
+        TypedRow withColor = (TypedRow) typedRows.transformTuple(new Object[]{"GREEN"}, new String[]{"color"});
+        TypedRow withNullPrimitive = (TypedRow) typedRows.transformTuple(new Object[]{null}, new String[]{"primitive"});
+
+        assertEquals(LocalDate.of(2024, 3, 15), withDay.getDay());
+        assertEquals(Color.GREEN, withColor.getColor());
+        assertEquals(0, withNullPrimitive.getPrimitive());
     }
 
     @Test

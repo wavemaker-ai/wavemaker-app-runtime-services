@@ -9,6 +9,7 @@ package com.wavemaker.runtime.data.converters;
 
 import java.sql.Date;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,10 +52,15 @@ class DateTypeConverterTest {
         assertEquals("2023-12-01", result.toString());
     }
 
+    // Known bug (runtime-db-tests/all-digits-date-read-as-epoch-millis): any all-digits string is taken as epoch
+    // milliseconds, so "20231201" (yyyyMMdd) becomes a date in 1970. Fails until the bug is fixed.
+    @Tag("known-bug")
     @Test
-    void anAllDigitsDateStringIsCurrentlyReadAsEpochMillis() {
-        // Any all-digits string is taken as epoch milliseconds, so "20231201" (yyyyMMdd) becomes a date in 1970.
-        assertEquals(new Date(20231201L), converter.fromString("20231201"));
+    void anAllDigitsYyyyMmDdDateStringIsReadAsThatDate() {
+        Object result = converter.fromString("20231201");
+
+        assertInstanceOf(Date.class, result);
+        assertEquals("2023-12-01", result.toString());
     }
 
     // Hibernate 5 unwrapped any java.util.Date to the wanted kind; Hibernate 7's unwrap takes only its own kind. A

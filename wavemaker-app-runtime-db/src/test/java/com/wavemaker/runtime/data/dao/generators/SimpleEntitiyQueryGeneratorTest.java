@@ -14,6 +14,7 @@ import java.util.TreeMap;
 
 import jakarta.persistence.IdClass;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import com.wavemaker.runtime.data.filter.WMQueryInfo;
@@ -26,7 +27,6 @@ import com.wavemaker.runtime.data.support.entity.EmployeeAward;
 import com.wavemaker.runtime.data.support.entity.EmployeeAwardId;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -67,15 +67,23 @@ class SimpleEntitiyQueryGeneratorTest {
         assertEquals(Map.of("wm_filter_employeeId", 7L, "wm_filter_awardCode", "MVP"), values(queryInfo));
     }
 
+    // Known bug (runtime-db-tests/composite-key-serialversionuid-find-by-id): CompositeIdentifierStrategy reads every
+    // declared field of the key class, static ones included, and serialVersionUID has no getter, so findById fails
+    // with a NullPointerException. WaveMaker-generated key classes have no serialVersionUID, so only hand-written
+    // ones are affected. Fails until the bug is fixed.
+    @Tag("known-bug")
     @Test
-    void aCompositeKeyClassWithSerialVersionUidCurrentlyFailsFindById() {
-        // Bug: CompositeIdentifierStrategy reads every declared field of the key class, static ones included, and
-        // serialVersionUID has no getter, so it fails with a NullPointerException. WaveMaker-generated key classes
-        // have no serialVersionUID, so only hand-written ones are affected.
+    void aCompositeKeyClassWithSerialVersionUidFiltersFindByIdByItsKeyFieldsOnly() {
         SimpleEntitiyQueryGenerator<EntityWithSerialVersionUidKey, KeyWithSerialVersionUid> keyGenerator =
             new SimpleEntitiyQueryGenerator<>(EntityWithSerialVersionUidKey.class);
+        KeyWithSerialVersionUid key = new KeyWithSerialVersionUid();
+        key.setCode(5L);
 
-        assertThrows(NullPointerException.class, () -> keyGenerator.findById(new KeyWithSerialVersionUid()));
+        WMQueryInfo queryInfo = keyGenerator.findById(key).build();
+
+        assertEquals("from " + EntityWithSerialVersionUidKey.class.getName() + " where code = :wm_filter_code",
+            normalize(queryInfo.getQuery()));
+        assertEquals(Map.of("wm_filter_code", 5L), values(queryInfo));
     }
 
     @Test

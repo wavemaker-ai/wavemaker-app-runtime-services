@@ -9,6 +9,7 @@ package com.wavemaker.runtime.data.filter.parser;
 
 import java.util.StringJoiner;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -144,12 +145,14 @@ class HqlParserScenarioTest {
         assertThrows(HqlGrammarException.class, () -> parse(wmql));
     }
 
+    // Known bug (runtime-db-tests/lexer-class-cast-on-special-chars): WMHqlAntlrErrorListner casts the recognizer's
+    // input to TokenStream, which is only true for the parser. For a lexer error the input is a CharStream, so it
+    // throws ClassCastException instead of HqlGrammarException. Fails until the bug is fixed.
+    @Tag("known-bug")
     @ParameterizedTest
     @ValueSource(strings = {"wmString = 'x' #", "wmString=123; delete TABLE Employee;"})
-    void aCharacterTheLexerDoesNotRecogniseCurrentlyThrowsClassCastException(String wmql) {
-        // Bug: WMHqlAntlrErrorListner casts the recognizer's input to TokenStream, which is only true for the parser.
-        // For a lexer error the input is a CharStream, so it should throw HqlGrammarException like a parser error.
-        assertThrows(ClassCastException.class, () -> parse(wmql));
+    void aCharacterTheLexerDoesNotRecogniseIsRejectedAsAGrammarError(String wmql) {
+        assertThrows(HqlGrammarException.class, () -> parse(wmql));
     }
 
     @Test
@@ -164,14 +167,17 @@ class HqlParserScenarioTest {
         assertEquals("kept", queryInfo.getParameters().get("existing").getValue());
     }
 
+    // Known bug (runtime-db-tests/backslash-escaped-quote-bound-with-backslash): the grammar accepts \' as an escaped
+    // quote like '', but the interceptor only unescapes '', so the value is bound with the backslash. Fails until
+    // the bug is fixed.
+    @Tag("known-bug")
     @Test
-    void aBackslashEscapedQuoteIsCurrentlyBoundWithTheBackslash() {
-        // Bug: the grammar accepts \' as an escaped quote like '', but the interceptor only unescapes ''.
+    void aBackslashEscapedQuoteIsBoundWithoutTheBackslash() {
         WMQueryInfo queryInfo = new WMQueryInfo("wmString = 'a\\'b'");
 
         new WMQueryGrammarInterceptor().intercept(queryInfo, Model.class);
 
-        assertEquals("a\\'b", queryInfo.getParameters().get("wm_parsed_param0").getValue());
+        assertEquals("a'b", queryInfo.getParameters().get("wm_parsed_param0").getValue());
     }
 
     private static WMQueryInfo parse(String wmql) {

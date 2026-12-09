@@ -11,6 +11,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import com.wavemaker.runtime.data.annotations.TableTemporal;
@@ -106,18 +107,20 @@ class QueryBuilderTest {
         assertEquals(2, queryInfo.getParameters().size());
     }
 
+    // Known bug (runtime-db-tests/or-filter-not-bracketed): the filter is appended without brackets, so HQL reads
+    // this as (name and active) or salary, and a row with any name matches when its salary is over 5. No production
+    // caller combines filter conditions with a filter today (the temporal DAO uses one or the other), so this is a
+    // trap for future callers. Fails until the bug is fixed.
+    @Tag("known-bug")
     @Test
-    void aFilterWithOrIsCurrentlyNotBracketedSoItEscapesTheFilterConditions() {
-        // Bug: the filter is appended without brackets, so HQL reads this as (name and active) or salary, and a
-        // row with any name matches when its salary is over 5. No production caller combines filter conditions
-        // with a filter today (the temporal DAO uses one or the other), so this is a trap for future callers.
+    void aFilterWithOrIsBracketedSoItStaysWithinTheFilterConditions() {
         WMQueryInfo queryInfo = SelectQueryBuilder.newBuilder(Employee.class)
             .withFilterCondition("name", "Alice")
             .withFilter("active = true or salary > 5")
             .build();
 
-        assertEquals("from " + EMPLOYEE + " where name = :wm_filter_name and active = :wm_parsed_param0"
-            + " or salary > :wm_parsed_param1", normalize(queryInfo.getQuery()));
+        assertEquals("from " + EMPLOYEE + " where name = :wm_filter_name and (active = :wm_parsed_param0"
+            + " or salary > :wm_parsed_param1)", normalize(queryInfo.getQuery()).replace("( ", "(").replace(" )", ")"));
     }
 
     @Test

@@ -7,11 +7,12 @@
  ******************************************************************************/
 package com.wavemaker.runtime.data.converters;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 /**
  * <b>Use-case-spec gap:</b> scenario "conv-util-selects-converter" describes {@code ConverterUtil.getConverter
  * (hibernateType)} selecting the most specific registered converter with an {@code ObjectTypeConverter} fallback.
@@ -36,11 +37,13 @@ class ConverterUtilTest {
         assertEquals(5, ConverterUtil.toLongIfPossible(5));
     }
 
+    // Known bug (runtime-db-tests/decimal-string-conversion-throws): NumberUtils.isCreatable accepts any number, but
+    // Long.valueOf only parses whole numbers, so this throws NumberFormatException and the Date, Time and Timestamp
+    // converters' fromString fail on a value like "12.5" or "1e3". Fails until the bug is fixed.
+    @Tag("known-bug")
     @Test
-    void aDecimalStringCurrentlyThrows() {
-        // Bug: NumberUtils.isCreatable accepts any number, but Long.valueOf only parses whole numbers, so the Date,
-        // Time and Timestamp converters' fromString fail on a value like "12.5" or "1e3".
-        assertThrows(NumberFormatException.class, () -> ConverterUtil.toLongIfPossible("12.5"));
-        assertThrows(NumberFormatException.class, () -> ConverterUtil.toLongIfPossible("1e3"));
+    void aDecimalStringIsNotConvertedAndDoesNotThrow() {
+        assertEquals("12.5", ConverterUtil.toLongIfPossible("12.5"));
+        assertDoesNotThrow(() -> ConverterUtil.toLongIfPossible("1e3"));
     }
 }
