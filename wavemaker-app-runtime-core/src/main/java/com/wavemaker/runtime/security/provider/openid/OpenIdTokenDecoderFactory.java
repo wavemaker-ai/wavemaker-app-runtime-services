@@ -80,7 +80,7 @@ public class OpenIdTokenDecoderFactory implements JwtDecoderFactory<ClientRegist
         }
         if (!isPublicKeyFilePathSpecified(jwkSetUri)) {
             logger.debug("Using default OidcIdTokenDecoderFactory with JwkSetUri");
-            return jwtDecoderFactory.createDecoder(clientRegistration);
+            return this.jwtDecoders.computeIfAbsent(clientRegistration.getRegistrationId(), key -> jwtDecoderFactory.createDecoder(clientRegistration));
         } else {
             return this.jwtDecoders.computeIfAbsent(clientRegistration.getRegistrationId(), key -> {
                 NimbusJwtDecoder jwtDecoder = buildDecoder(clientRegistration);
