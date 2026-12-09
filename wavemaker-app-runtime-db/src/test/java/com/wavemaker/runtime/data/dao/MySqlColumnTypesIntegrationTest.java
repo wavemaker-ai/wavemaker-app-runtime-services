@@ -10,6 +10,7 @@ package com.wavemaker.runtime.data.dao;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Method;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -174,6 +175,20 @@ class MySqlColumnTypesIntegrationTest extends AbstractHibernateIntegrationTest {
             "big_count");
 
         assertEquals(BIGINT_UNSIGNED_MAX, new BigInteger(String.valueOf(value)));
+    }
+
+    @Test
+    void aNativeQueryCastingABigintUnsignedToDecimalReturnsAValueAboveTheLongRange() {
+        // The workaround for the known bug above: cast to DECIMAL(20,0) in the query (twenty digits hold the largest
+        // unsigned BIGINT), so the column is read as a BigDecimal and not as a Long.
+        asAnotherClient("INSERT INTO HRDB_MYSQL_TYPED_ROW (ROW_ID, BIG_COUNT) VALUES (1, " + BIGINT_UNSIGNED_MAX + ")");
+
+        Object value = nativeSingleValue(
+            "select CAST(BIG_COUNT AS DECIMAL(20,0)) as big_count from HRDB_MYSQL_TYPED_ROW where ROW_ID = 1",
+            "big_count");
+
+        BigDecimal decimal = assertInstanceOf(BigDecimal.class, value);
+        assertEquals(BIGINT_UNSIGNED_MAX, decimal.toBigIntegerExact());
     }
 
     // ---- YEAR: Studio maps it to a number (precision 4) ----
