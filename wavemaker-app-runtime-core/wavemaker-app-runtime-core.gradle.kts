@@ -90,12 +90,12 @@ dependencies {
 tasks {
     processResources {
         inputs.files(runtimeDependencies.files)
+        val resourcesDir : File = sourceSets.main.get().output.resourcesDir!!
         doLast {
             var content = ""
-            project.configurations["runtimeDependencies"].resolvedConfiguration.resolvedArtifacts.forEach {
+            runtimeDependencies.resolvedConfiguration.resolvedArtifacts.forEach {
                 content+=it.moduleVersion.toString()+"\n"
             }
-            val resourcesDir : File = sourceSets.main.get().output.resourcesDir!!
             resourcesDir.mkdirs()
             File(resourcesDir, "app-runtime-dependencies.txt").writeText(content)
         }
