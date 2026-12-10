@@ -21,6 +21,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
+import com.wavemaker.commons.InvalidInputException;
+import com.wavemaker.commons.MessageResource;
 import com.wavemaker.commons.WMRuntimeException;
 import com.wavemaker.runtime.data.expression.AttributeType;
 import com.wavemaker.runtime.data.expression.QueryFilter;
@@ -30,7 +32,9 @@ import com.wavemaker.runtime.data.support.TestEmployeeDao;
 import com.wavemaker.runtime.data.support.entity.Department;
 import com.wavemaker.runtime.data.support.entity.Employee;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -221,5 +225,37 @@ class WMGenericDaoImplSearchFilterIntegrationTest extends AbstractHibernateInteg
         assertThrows(WMRuntimeException.class,
             () -> dao.search(new QueryFilter[]{filter("name", "something", Type.IS, AttributeType.STRING)},
                 PageRequest.of(0, 10)));
+    }
+
+    static Stream<Arguments> unknownFilterAttributes() {
+        return Stream.of(
+            arguments("an unknown field of the entity", "nmae"),
+            arguments("an unknown field of a related entity", "department.nmae"),
+            arguments("an unknown relation", "nope.name"),
+            arguments("an unknown field below a collection", "peers.nmae")
+        );
+    }
+
+    /**
+     * An unknown filter attribute is the caller's error: it is an {@link InvalidInputException}, which the REST
+     * exception resolver answers with 400, as in 12.1, and not the IllegalArgumentException of Hibernate 7, which
+     * no resolver handles and which became a 500.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unknownFilterAttributes")
+    void anUnknownFilterAttributeIsAnInvalidInput(String description, String attributeName) {
+        InvalidInputException exception = assertThrows(InvalidInputException.class,
+            () -> dao.search(new QueryFilter[]{filter(attributeName, "Alice", Type.EQUALS, AttributeType.STRING)},
+                PageRequest.of(0, 10)));
+
+        assertSame(MessageResource.UNKNOWN_FIELD_NAME, exception.getMessageResourceHolder().getMessageResource());
+        assertArrayEquals(new Object[]{attributeName}, exception.getMessageResourceHolder().getArgs());
+    }
+
+    @Test
+    void aFilterThroughACollectionIsStillAccepted() {
+        // The check must not reject a valid path through a collection, which is joined like a single relation.
+        assertEquals(List.of(), searchNames(Sort.by("id"),
+            filter("peers.name", "Alice", Type.EQUALS, AttributeType.STRING)));
     }
 }

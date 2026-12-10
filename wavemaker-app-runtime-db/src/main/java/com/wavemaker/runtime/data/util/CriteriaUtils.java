@@ -37,6 +37,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
+import com.wavemaker.commons.InvalidInputException;
+import com.wavemaker.commons.MessageResource;
 import com.wavemaker.runtime.data.expression.QueryFilter;
 import com.wavemaker.runtime.data.spring.WMPageImpl;
 
@@ -110,11 +112,25 @@ public abstract class CriteriaUtils {
         List<Predicate> predicates = new ArrayList<>();
         if (queryFilters != null) {
             for (QueryFilter queryFilter : queryFilters) {
-                Path<?> path = getPath(root, queryFilter.getAttributeName(), joins);
+                Path<?> path = getFilterPath(root, queryFilter.getAttributeName(), joins);
                 predicates.add(queryFilter.getFilterCondition().predicate(builder, path, queryFilter.getAttributeValue()));
             }
         }
         return predicates.toArray(new Predicate[0]);
+    }
+
+    /**
+     * Returns the path of a filter's attribute. The attribute name comes from the request, so a name the entity does
+     * not have is the caller's error: Hibernate 7 reports it as an {@link IllegalArgumentException} (PathElementException),
+     * which is thrown here as the {@link InvalidInputException} (400) that the sort validator also gives for an unknown
+     * field, as the Hibernate 5 criteria did in 12.1.
+     */
+    private static Path<?> getFilterPath(Root<?> root, String attributeName, Map<String, From<?, ?>> joins) {
+        try {
+            return getPath(root, attributeName, joins);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidInputException(MessageResource.UNKNOWN_FIELD_NAME, attributeName);
+        }
     }
 
     /**
