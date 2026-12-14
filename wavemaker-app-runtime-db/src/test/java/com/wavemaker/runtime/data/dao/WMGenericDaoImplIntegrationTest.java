@@ -587,21 +587,23 @@ class WMGenericDaoImplIntegrationTest extends AbstractHibernateIntegrationTest {
     }
 
     @Test
-    @Tag("known-bug")
-    void exportWithExportSizeZeroExportsEveryMatchingRow() {
-        // PageUtils.overrideExportSize treats a size of 0 or less as "no limit". Known bug: it becomes
-        // SortedUnPagedRequest(0, -1), which is not treated as unpaged, so setMaxResults(-1) is called and Hibernate
-        // throws "max-results cannot be negative".
+    void exportWithExportSizeZeroExportsEveryMatchingRowInTheRequestedOrder() {
+        // PageUtils.overrideExportSize treats a size of 0 or less as "no limit": the export is unpaged but keeps the
+        // sort of the request.
+        dao.create(employee("Carol", new BigDecimal("70000"), true));
         dao.create(employee("Alice", new BigDecimal("45000"), true));
         dao.create(employee("Bob", new BigDecimal("60000"), true));
-        dao.create(employee("Carol", new BigDecimal("70000"), true));
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
 
         dao.export(new DataExportOptions(
-            ExportType.CSV, 0, "active = true"), PageRequest.of(0, 10, Sort.by("name")),
+            ExportType.CSV, 0, "active = true"), PageRequest.of(0, 2, Sort.by("name")),
             outputStream);
 
-        assertEquals(4, csvLines(outputStream).size());
+        List<String> lines = csvLines(outputStream);
+        assertEquals(4, lines.size(), lines.toString());
+        assertTrue(lines.get(1).matches("\\d+,Alice,45000,.*"), lines.get(1));
+        assertTrue(lines.get(2).matches("\\d+,Bob,60000,.*"), lines.get(2));
+        assertTrue(lines.get(3).matches("\\d+,Carol,70000,.*"), lines.get(3));
     }
 
     @Test

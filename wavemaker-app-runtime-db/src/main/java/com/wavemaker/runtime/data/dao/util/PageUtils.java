@@ -40,11 +40,7 @@ public interface PageUtils {
     static Pageable overrideExportSize(final Pageable pageable, final Integer exportSize) {
         final Pageable validPageable;
         if (exportSize == null || exportSize <= 0) {
-            if (pageable == null) {
-                validPageable = new SortedUnPagedRequest(0, -1);
-            } else {
-                validPageable = new SortedUnPagedRequest(0, -1, pageable.getSort());
-            }
+            validPageable = Pageable.unpaged(pageable == null ? Sort.unsorted() : pageable.getSort());
         } else {
             if (pageable == null) {
                 validPageable = PageRequest.of(0, exportSize);

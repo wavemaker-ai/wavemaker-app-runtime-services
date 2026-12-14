@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -182,14 +181,12 @@ class WMQueryExecutorImplAdditionalMethodsIntegrationTest extends AbstractHibern
     }
 
     @Test
-    @Tag("known-bug")
     void aNamedQueryExportWithExportSizeZeroExportsEveryMatchingRow() {
-        // PageUtils.overrideExportSize treats a size of 0 or less as "no limit". Known bug: it becomes
-        // SortedUnPagedRequest(0, -1), which is not treated as unpaged, so setMaxResults(-1) is called and Hibernate
-        // throws "max-results cannot be negative".
+        // PageUtils.overrideExportSize treats a size of 0 or less as "no limit", so the page size of the request
+        // does not cap the export.
         saveEmployeesWithSalaries();
 
-        List<String> lines = exportActiveNamesAndSalaries(new ExportOptions(ExportType.CSV, 0), PageRequest.of(0, 10));
+        List<String> lines = exportActiveNamesAndSalaries(new ExportOptions(ExportType.CSV, 0), PageRequest.of(0, 2));
 
         assertEquals(List.of("Alice,45000", "Bob,60000", "Carol,70000"),
             lines.subList(1, lines.size()).stream().sorted().toList());
