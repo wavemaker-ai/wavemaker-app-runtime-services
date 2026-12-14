@@ -58,7 +58,7 @@ import com.wavemaker.runtime.data.dialect.WMHSQLDialect;
  *   an app's removed PostgreSQL95Dialect... to (WaveMaker's WMPostgresSQLDialect is covered through the registrar in
  *   DataServiceBeansRegistrarPostgresIntegrationTest), loading
  *   {@code src/test/resources/postgres-init/*.sql} exactly as a real deployment would. Every test class builds its
- *   tables in its own uniquely-named SCHEMA, isolated from every other class and from that seed data.</li>
+ *   tables in its own uniquely-named SCHEMA, isolated from every other class and from the public schema.</li>
  *   <li>{@code mysql}: a real, disposable MySQL container via Hibernate's {@code org.hibernate.dialect.MySQLDialect},
  *   the dialect Studio writes for a MySQL database (MySqlDetails) and the one Studio upgrade task 1201.14 rewrites an
  *   app's removed MySQL5Dialect, MySQL8Dialect... to. (WaveMaker's own MySQLDialect, which older apps may still name,
@@ -230,8 +230,8 @@ public abstract class AbstractHibernateIntegrationTest {
         postgresDataSource = dataSource;
 
         // A fresh, uniquely-named schema per test class - the Postgres equivalent of HSQLDB's per-class catalog.
-        // Keeps every test class's tables completely isolated from each other AND from the public schema's
-        // baked-in seed data (which exists for manual/psql exploration and procedure testing, not for these
+        // Keeps every test class's tables completely isolated from each other AND from the tables
+        // postgres-init/01-schema.sql creates in the public schema (for manual psql exploration, not for these
         // tests to read). Still needed even with a disposable container, because the container itself is shared
         // across every test class in this run (see postgresContainer's own comment above).
         postgresSchemaName = "test_" + UUID.randomUUID().toString().replace("-", "");
@@ -239,10 +239,8 @@ public abstract class AbstractHibernateIntegrationTest {
         // hibernate.default_schema (below) only schema-qualifies HIBERNATE'S OWN generated SQL - it does nothing
         // for hand-written native SQL (e.g. WMQueryExecutorImplNativeSqlIntegrationTest's raw "select ... from
         // Employee" queries), which resolve unqualified table names via the JDBC connection's own search_path.
-        // Without this, that search_path defaults to "public" - silently reading the seed data baked into that
-        // schema instead of this class's own empty one. Confirmed directly: before this fix, native-SQL tests
-        // were getting exactly 7 rows back (the public schema's seeded employee count) instead of the 0-2 rows
-        // each test actually inserted itself. Setting currentSchema here is what makes every connection from
+        // Without this, that search_path defaults to "public" - silently resolving against the public schema's
+        // tables instead of this class's own. Setting currentSchema here is what makes every connection from
         // this datasource - Hibernate's own and raw native SQL alike - resolve against this class's schema first.
         dataSource.setCurrentSchema(postgresSchemaName);
 

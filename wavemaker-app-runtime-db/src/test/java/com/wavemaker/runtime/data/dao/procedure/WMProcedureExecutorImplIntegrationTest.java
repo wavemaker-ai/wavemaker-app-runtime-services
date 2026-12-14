@@ -59,7 +59,7 @@ class WMProcedureExecutorImplIntegrationTest extends AbstractHibernateIntegratio
                     switch (testDb()) {
                         // Postgres PROCEDUREs cannot declare a plain OUT parameter at all (only IN/INOUT/
                         // VARIADIC) - a FUNCTION is the real Postgres equivalent here, same translation as
-                        // postgres-init/03-procedures.sql's double_value.
+                        // NativeProcedureExecutorIntegrationTest's double_value.
                         case POSTGRES -> statement.execute(
                             "CREATE FUNCTION double_value(IN x INTEGER, OUT y INTEGER) "
                                 + "LANGUAGE plpgsql AS $$ BEGIN y := x * 2; END; $$");

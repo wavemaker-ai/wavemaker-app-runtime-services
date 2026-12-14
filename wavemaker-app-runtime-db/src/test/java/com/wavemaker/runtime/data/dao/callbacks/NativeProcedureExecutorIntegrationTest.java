@@ -69,8 +69,7 @@ class NativeProcedureExecutorIntegrationTest extends AbstractHibernateIntegratio
     }
 
     // HSQLDB and Postgres use genuinely different DDL syntax for stored procedures - these are deliberate
-    // translations, not a copy-paste. See postgres-init/03-procedures.sql, which documents the same 4 procedures
-    // (and the reasoning behind each translation) for the Testcontainers Postgres instance.
+    // translations, not a copy-paste; createPostgresProcedures explains each one.
     private static void createHsqldbProcedures(Statement statement) throws java.sql.SQLException {
         statement.execute(
             "CREATE PROCEDURE double_value(IN x INTEGER, OUT y INTEGER) "
