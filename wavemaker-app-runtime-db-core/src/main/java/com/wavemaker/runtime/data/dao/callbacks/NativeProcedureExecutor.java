@@ -48,6 +48,11 @@ public class NativeProcedureExecutor {
 
     public static final String CONTENT_FIELD = "content";
 
+    @FunctionalInterface
+    public interface ResultSetListener {
+        void onResultSet(String key, ResultSet resultSet) throws SQLException;
+    }
+
     public static <T> T execute(Session session, String jdbcQuery, List<ResolvableParam> params, Class<T> type) {
         return session.doReturningWork(connection -> {
             CallableStatement statement = prepareStatement(connection, jdbcQuery, params);
@@ -67,11 +72,35 @@ public class NativeProcedureExecutor {
     public static Map<String, Object> getResultMap(
         final CallableStatement statement, final List<ResolvableParam> params,
         final boolean resultSetType, final int limit) throws SQLException {
+        return getResultMap(statement, params, resultSetType, limit, (key, resultSet) -> {
+        });
+    }
+
+    /**
+     * As {@link #getResultMap(CallableStatement, List, boolean, int)}, calling {@code listener} with each non-null result
+     * set and its key ({@code content}, {@code content2}, ..., then each CURSOR OUT parameter's name) before its rows
+     * are read. The listener must not move or close the result set.
+     */
+    public static Map<String, Object> getResultMap(
+        final CallableStatement statement, final List<ResolvableParam> params,
+        final boolean resultSetType, final int limit, final ResultSetListener listener) throws SQLException {
         Map<String, Object> result = new LinkedHashMap<>();
-        if (resultSetType) {
-            result.put(CONTENT_FIELD, readResultSet(statement.getResultSet(), limit));
+        // Read every result set (content, content2, ...); OUT parameters only after them, as JDBC requires.
+        boolean hasResultSet = resultSetType;
+        int resultSetCount = 0;
+        while (hasResultSet || statement.getUpdateCount() != -1) {
+            if (hasResultSet) {
+                resultSetCount++;
+                String key = resultSetCount == 1 ? CONTENT_FIELD : CONTENT_FIELD + resultSetCount;
+                ResultSet resultSet = statement.getResultSet();
+                if (resultSet != null) {
+                    listener.onResultSet(key, resultSet);
+                }
+                result.put(key, readResultSet(resultSet, limit));
+            }
+            hasResultSet = statement.getMoreResults();
         }
-        result.putAll(readResponse(statement, params, limit));
+        result.putAll(readResponse(statement, params, limit, listener));
         return result;
     }
 
@@ -97,7 +126,10 @@ public class NativeProcedureExecutor {
         for (int i = 0; i < params.size(); i++) {
             final ResolvableParam param = params.get(i);
             if (param.getParameter().getParameterType().isOutParam()) {
-                statement.registerOutParameter(i + 1, JDBCUtils.getSqlTypeCode(param.getParameter().getType()));
+                int typeCode = param.getParameter().getType() == JavaType.CURSOR ?
+                    JDBCUtils.getCursorTypeCode(statement.getConnection()) :
+                    JDBCUtils.getSqlTypeCode(param.getParameter().getType());
+                statement.registerOutParameter(i + 1, typeCode);
             }
             if (param.getParameter().getParameterType().isInParam()) {
                 // not checking required flag in parameter since spring will handle this in deserialization.
@@ -119,7 +151,8 @@ public class NativeProcedureExecutor {
     }
 
     private static Map<String, Object> readResponse(
-        CallableStatement statement, final List<ResolvableParam> params, final int limit) throws SQLException {
+        CallableStatement statement, final List<ResolvableParam> params, final int limit,
+        final ResultSetListener listener) throws SQLException {
         Map<String, Object> result = new LinkedHashMap<>();
 
         for (int i = 0; i < params.size(); i++) {
@@ -131,6 +164,9 @@ public class NativeProcedureExecutor {
                     statement.getBlob(i + 1) :
                     statement.getObject(i + 1);
                 if (parameter.getType() == JavaType.CURSOR) {
+                    if (value != null) {
+                        listener.onResultSet(parameter.getName(), (ResultSet) value);
+                    }
                     value = readResultSet(value, limit);
                 }
                 result.put(parameter.getName(), value);

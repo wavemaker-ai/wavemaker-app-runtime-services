@@ -14,8 +14,11 @@
  ******************************************************************************/
 package com.wavemaker.runtime.data.util;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.sql.Types;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 import com.wavemaker.commons.CommonConstants;
@@ -103,6 +106,14 @@ public class JDBCUtils {
         }
 
         return typeCode;
+    }
+
+    // Oracle needs its own cursor code; other databases take the standard REF_CURSOR.
+    public static int getCursorTypeCode(Connection connection) throws SQLException {
+        String productName = connection.getMetaData().getDatabaseProductName();
+        return productName != null && productName.toLowerCase(Locale.ROOT).contains("oracle") ?
+            ORACLE_CURSOR_TYPE_CODE :
+            Types.REF_CURSOR;
     }
 
     public static JavaType getJavaType(Integer typeCode) {
