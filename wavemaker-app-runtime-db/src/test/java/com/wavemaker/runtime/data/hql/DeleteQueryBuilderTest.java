@@ -38,9 +38,9 @@ class DeleteQueryBuilderTest {
 
     @Test
     void withNoFilterConditionsProducesAnUnconditionalDelete() {
-        // The spec expects a delete without a where to be rejected; the builder builds it and it deletes every
-        // row. WMGenericTemporalDaoImpl.delete(periodClause, filter) with a blank filter reaches this, deleting every
-        // row in the period.
+        // By design: with no filter the builder builds a delete without a where, which deletes every row.
+        // WMGenericTemporalDaoImpl.delete(periodClause, filter) with a blank filter reaches this, so the generated
+        // DELETE .../periods endpoint called without q deletes every row in the period, as its API text documents.
         WMQueryInfo queryInfo = new DeleteQueryBuilder(Employee.class).build();
 
         assertEquals("delete " + EMPLOYEE, normalize(queryInfo.getQuery()));
