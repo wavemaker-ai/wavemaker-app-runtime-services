@@ -15,6 +15,7 @@
 package com.wavemaker.runtime.data.converters;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 
@@ -65,6 +66,10 @@ public class TimestampTypeConverter extends HibernateBackedJavaTypeConverter {
             } catch (ClassNotFoundException e) {
                 // ignore this exception
             }
+        } else if (value instanceof Instant instant) {
+            // a native query reads a PostgreSQL timestamptz column as an Instant, which the Hibernate timestamp type
+            // cannot wrap
+            convertedValue = Timestamp.from(instant);
         } else {
             convertedValue = super.fromDbValue(value);
         }

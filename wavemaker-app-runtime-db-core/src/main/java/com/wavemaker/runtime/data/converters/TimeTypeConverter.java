@@ -15,6 +15,8 @@
 package com.wavemaker.runtime.data.converters;
 
 import java.sql.Time;
+import java.time.LocalDate;
+import java.time.OffsetTime;
 
 import org.hibernate.type.descriptor.java.JdbcTimeJavaType;
 
@@ -39,6 +41,16 @@ public class TimeTypeConverter extends HibernateBackedJavaTypeConverter {
         } else {
             return WMDateDeSerializer.getDate(value);
         }
+    }
+
+    @Override
+    public Object fromDbValue(final Object value) {
+        if (value instanceof OffsetTime offsetTime) {
+            // a native query reads a PostgreSQL timetz column as an OffsetTime, which the Hibernate time type cannot
+            // wrap; a java.sql.Time holds its time of day on 1970-01-01
+            return new Time(offsetTime.atDate(LocalDate.EPOCH).toInstant().toEpochMilli());
+        }
+        return super.fromDbValue(value);
     }
 
     @Override

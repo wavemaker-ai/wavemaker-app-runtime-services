@@ -9,9 +9,13 @@ package com.wavemaker.runtime.data.transform;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.sql.Time;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -94,7 +98,13 @@ class AliasToMappedClassResultTransformerTest {
             Arguments.of("String to Character", "initial", "Q", 'Q'),
             Arguments.of("Integer 1 to Boolean", "flag", 1, true),
             Arguments.of("Timestamp to LocalDateTime", "moment", Timestamp.valueOf("2024-03-15 10:20:30"),
-                LocalDateTime.of(2024, 3, 15, 10, 20, 30)));
+                LocalDateTime.of(2024, 3, 15, 10, 20, 30)),
+            // a native query reads a PostgreSQL timestamptz column as an Instant
+            Arguments.of("Instant to Timestamp", "stamp", Instant.parse("2024-03-15T10:20:30.123Z"),
+                new Timestamp(1710498030123L)),
+            // and a timetz column as an OffsetTime; 37230000 ms is 10:20:30 UTC on 1970-01-01
+            Arguments.of("OffsetTime to Time", "clock", OffsetTime.of(10, 20, 30, 0, ZoneOffset.UTC),
+                new Time(37230000L)));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -190,6 +200,10 @@ class AliasToMappedClassResultTransformerTest {
 
         private LocalDateTime moment;
 
+        private Timestamp stamp;
+
+        private Time clock;
+
         private LocalDate day;
 
         private Color color;
@@ -270,6 +284,22 @@ class AliasToMappedClassResultTransformerTest {
 
         public void setMoment(LocalDateTime moment) {
             this.moment = moment;
+        }
+
+        public Timestamp getStamp() {
+            return stamp;
+        }
+
+        public void setStamp(Timestamp stamp) {
+            this.stamp = stamp;
+        }
+
+        public Time getClock() {
+            return clock;
+        }
+
+        public void setClock(Time clock) {
+            this.clock = clock;
         }
 
         public LocalDate getDay() {
