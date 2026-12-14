@@ -17,7 +17,9 @@ package com.wavemaker.runtime.data.util;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -26,6 +28,8 @@ import jakarta.persistence.criteria.Root;
 import org.apache.commons.lang3.ArrayUtils;
 import org.hibernate.Session;
 
+import com.wavemaker.commons.InvalidInputException;
+import com.wavemaker.commons.MessageResource;
 import com.wavemaker.runtime.data.expression.AttributeType;
 import com.wavemaker.runtime.data.expression.QueryFilter;
 import com.wavemaker.runtime.data.expression.Type;
@@ -35,6 +39,12 @@ import com.wavemaker.runtime.data.expression.Type;
  * @since 2/2/18
  */
 public abstract class DaoUtils {
+
+    // The filters that match a value by its text, and the attribute types whose values are text.
+    private static final Set<Type> TEXT_MATCH_FILTERS = EnumSet.of(Type.STARTING_WITH, Type.ENDING_WITH, Type.CONTAINING,
+        Type.LIKE);
+    private static final Set<AttributeType> TEXT_ATTRIBUTE_TYPES = EnumSet.of(AttributeType.STRING, AttributeType.TEXT,
+        AttributeType.CHARACTER, AttributeType.CLOB);
 
     public static <T> List<T> findAllRemainingChildren(Session session, Class<T> entity, ChildrenFilter<T> filter) {
         return findAllChildren(session, entity, filter);
@@ -66,6 +76,7 @@ public abstract class DaoUtils {
                 }
 
                 AttributeType attributeType = queryFilter.getAttributeType();
+                validateTextMatchFilter(queryFilter, attributeType);
                 if (attributeValue instanceof Collection collection) {
                     Object[] objects = collection.toArray();
                     updateObjectsArray(objects, attributeType);
@@ -78,6 +89,20 @@ public abstract class DaoUtils {
                     queryFilter.setAttributeValue(getUpdatedAttributeValue(attributeValue, attributeType));
                 }
             }
+        }
+    }
+
+    /**
+     * A filter that matches by text (startswith, endswith, containing, like) is accepted only on a text attribute.
+     * On another type the value would be converted to that type first, which loses or rejects the text, and the
+     * database would compare a non-text column as text, which Postgres and HSQLDB refuse.
+     */
+    private static void validateTextMatchFilter(QueryFilter queryFilter, AttributeType attributeType) {
+        Type filterCondition = queryFilter.getFilterCondition();
+        if (TEXT_MATCH_FILTERS.contains(filterCondition) && !TEXT_ATTRIBUTE_TYPES.contains(attributeType)) {
+            throw new InvalidInputException(MessageResource.INVALID_INPUT, "Filter condition " + filterCondition.getName()
+                + " is supported only on text fields, not on " + queryFilter.getAttributeName() + " of type "
+                + attributeType);
         }
     }
 

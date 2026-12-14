@@ -152,6 +152,32 @@ class WMGenericDaoImplSearchFilterIntegrationTest extends AbstractHibernateInteg
         assertEquals(expected, searchNames(Sort.by("id"), filter));
     }
 
+    static Stream<Arguments> textFiltersOnANumericField() {
+        return Stream.of(
+            arguments("startswith", filter("salary", "6", Type.STARTING_WITH, AttributeType.BIG_DECIMAL)),
+            arguments("endswith", filter("salary", "0", Type.ENDING_WITH, AttributeType.BIG_DECIMAL)),
+            arguments("containing", filter("salary", "000", Type.CONTAINING, AttributeType.BIG_DECIMAL)),
+            arguments("like", filter("salary", "%5%", Type.LIKE, AttributeType.BIG_DECIMAL))
+        );
+    }
+
+    /**
+     * A filter that matches by text is refused on a numeric field as an {@link InvalidInputException} (400), before
+     * the value is converted to a number or the database compares the numeric column as text, either of which
+     * failed as an unexpected error (500).
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("textFiltersOnANumericField")
+    void aTextFilterOnANumericFieldIsAnInvalidInput(String description, QueryFilter filter) {
+        InvalidInputException exception = assertThrows(InvalidInputException.class,
+            () -> dao.search(new QueryFilter[]{filter}, PageRequest.of(0, 10)));
+
+        assertSame(MessageResource.INVALID_INPUT, exception.getMessageResourceHolder().getMessageResource());
+        assertArrayEquals(new Object[]{"Filter condition " + filter.getFilterCondition().getName()
+            + " is supported only on text fields, not on salary of type BIG_DECIMAL"},
+            exception.getMessageResourceHolder().getArgs());
+    }
+
     @Test
     void aFilterAndASortOnTheSameRelatedEntityShareOneAlias() {
         // The filter creates the "department" alias; the sort must reuse it instead of creating a duplicate,
