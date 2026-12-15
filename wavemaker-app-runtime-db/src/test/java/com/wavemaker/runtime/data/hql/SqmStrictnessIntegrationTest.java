@@ -9,6 +9,7 @@ package com.wavemaker.runtime.data.hql;
 
 import java.time.LocalDate;
 
+import org.hibernate.QueryException;
 import org.hibernate.query.SemanticException;
 import org.junit.jupiter.api.Test;
 
@@ -149,6 +150,37 @@ class SqmStrictnessIntegrationTest extends AbstractHibernateIntegrationTest {
         // '= null' compiles on the Hibernate version in this build. Pinned so a change is noticed.
         assertDoesNotThrow(() -> hibernateTemplate.execute(session -> session.createQuery(
             "from Employee e where e.manager = null", Employee.class).list()));
+    }
+
+    // Hibernate 5 compared an association with its id written as a number.
+    @Test
+    void associationComparedWithNumberLiteralIsRejected() {
+        assertRejected("from Employee e where e.department = 1");
+    }
+
+    @Test
+    void associationIdComparedWithNumberLiteralIsAccepted() {
+        assertDoesNotThrow(() -> hibernateTemplate.execute(session -> session.createQuery(
+            "from Employee e where e.department.id = 1", Employee.class).list()));
+    }
+
+    // Hibernate 5 accepted an optional from after update.
+    @Test
+    void updateFromIsRejected() {
+        String hql = "update from Employee e set e.name = :n where e.id = :id";
+        RuntimeException thrown = assertThrows(RuntimeException.class,
+            () -> hibernateTemplate.execute(session -> session.createMutationQuery(hql)), hql);
+        Throwable cause = thrown;
+        while (cause != null && !(cause instanceof QueryException)) {
+            cause = cause.getCause();
+        }
+        assertInstanceOf(QueryException.class, cause, "expected a QueryException for: " + hql);
+    }
+
+    @Test
+    void updateWithoutFromIsAccepted() {
+        assertDoesNotThrow(() -> hibernateTemplate.execute(session -> session.createMutationQuery(
+            "update Employee e set e.name = :n where e.id = :id")));
     }
 
     private void assertRejected(String hql) {
