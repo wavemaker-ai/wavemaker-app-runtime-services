@@ -123,7 +123,7 @@ public class RuntimeQueryProvider<R> implements QueryProvider<R>, PaginatedQuery
             Transformers.aliasToMappedClassOptional(returnType).ifPresent(hibernateQuery::setTupleTransformer);
         } else {
             hibernateQuery = HqlQueries.create(session, queryString);
-            if (QueryHelper.hasReturnAliases(hibernateQuery)) {
+            if (QueryHelper.returnsTuples(hibernateQuery, queryString)) {
                 Transformers.aliasToMappedClassOptional(returnType).ifPresent(hibernateQuery::setTupleTransformer);
             }
         }

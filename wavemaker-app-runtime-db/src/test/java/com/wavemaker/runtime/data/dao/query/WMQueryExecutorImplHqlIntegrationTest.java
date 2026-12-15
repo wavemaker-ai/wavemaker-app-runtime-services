@@ -22,6 +22,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
+import com.wavemaker.runtime.data.dao.query.providers.RuntimeQueryProvider;
 import com.wavemaker.runtime.data.model.JavaType;
 import com.wavemaker.runtime.data.model.QueryProcedureInput;
 import com.wavemaker.runtime.data.model.UpdatableQueryInput;
@@ -29,10 +30,12 @@ import com.wavemaker.runtime.data.model.queries.QueryParameter;
 import com.wavemaker.runtime.data.model.queries.QueryType;
 import com.wavemaker.runtime.data.model.queries.RuntimeQuery;
 import com.wavemaker.runtime.data.support.AbstractHibernateIntegrationTest;
+import com.wavemaker.runtime.data.support.entity.Department;
 import com.wavemaker.runtime.data.support.entity.Employee;
 import com.wavemaker.runtime.data.support.entity.TypedRecord;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -374,5 +377,140 @@ class WMQueryExecutorImplHqlIntegrationTest extends AbstractHibernateIntegration
 
         assertEquals(List.of("Alice", "Alice", "Bob", "Carol"),
             page.getContent().stream().map(row -> valueOf(row, "name")).toList());
+    }
+
+    // A select clause without aliases: the rows are maps keyed by the position of each column, as with Hibernate 5.
+
+    @Test
+    void anHqlSelectOfSeveralColumnsWithoutAliasesReturnsMapsKeyedByPosition() {
+        newEmployee("Alice", true);
+        flushAndClear();
+
+        Page<Object> page = executor.executeRuntimeQuery(
+            new RuntimeQuery("select e.name, e.active from Employee e", false, QueryType.SELECT, List.of()), PageRequest.of(0, 10));
+
+        assertEquals(1, page.getContent().size());
+        Map<?, ?> row = assertInstanceOf(Map.class, page.getContent().get(0));
+        assertEquals(Map.of("0", "Alice", "1", true), row);
+    }
+
+    @Test
+    void anHqlSelectOfOneColumnWithoutAnAliasReturnsMapsKeyedByPosition() {
+        newEmployee("Alice", true);
+        flushAndClear();
+
+        Page<Object> page = executor.executeRuntimeQuery(
+            new RuntimeQuery("select e.name from Employee e", false, QueryType.SELECT, List.of()), PageRequest.of(0, 10));
+
+        assertEquals(1, page.getContent().size());
+        Map<?, ?> row = assertInstanceOf(Map.class, page.getContent().get(0));
+        assertEquals(Map.of("0", "Alice"), row);
+    }
+
+    @Test
+    void anHqlQueryWithoutASelectClauseReturnsTheEntities() {
+        newEmployee("Alice", true);
+        flushAndClear();
+
+        Page<Object> page = executor.executeRuntimeQuery(
+            new RuntimeQuery("from Employee e", false, QueryType.SELECT, List.of()), PageRequest.of(0, 10));
+
+        assertEquals(1, page.getContent().size());
+        assertEquals("Alice", assertInstanceOf(Employee.class, page.getContent().get(0)).getName());
+    }
+
+    @Test
+    void anHqlSelectOfAWholeEntityWithoutAnAliasReturnsMapsHoldingTheEntity() {
+        newEmployee("Alice", true);
+        flushAndClear();
+
+        Page<Object> page = executor.executeRuntimeQuery(
+            new RuntimeQuery("select e from Employee e", false, QueryType.SELECT, List.of()), PageRequest.of(0, 10));
+
+        assertEquals(1, page.getContent().size());
+        Map<?, ?> row = assertInstanceOf(Map.class, page.getContent().get(0));
+        assertEquals("Alice", assertInstanceOf(Employee.class, row.get("0")).getName());
+    }
+
+    @Test
+    void anHqlSelectNewReturnsTheCreatedObjects() {
+        newEmployee("Alice", true);
+        flushAndClear();
+
+        Page<Object> page = executor.executeRuntimeQuery(
+            new RuntimeQuery("select new java.lang.StringBuilder(e.name) from Employee e", false, QueryType.SELECT, List.of()),
+            PageRequest.of(0, 10));
+
+        assertEquals(1, page.getContent().size());
+        assertEquals("Alice", assertInstanceOf(StringBuilder.class, page.getContent().get(0)).toString());
+    }
+
+    @Test
+    void anHqlSelectDistinctNewReturnsTheCreatedObjects() {
+        newEmployee("Alice", true);
+        flushAndClear();
+
+        Page<Object> page = executor.executeRuntimeQuery(
+            new RuntimeQuery("select distinct new java.lang.StringBuilder(e.name) from Employee e", false, QueryType.SELECT, List.of()),
+            PageRequest.of(0, 10));
+
+        assertEquals(1, page.getContent().size());
+        assertEquals("Alice", assertInstanceOf(StringBuilder.class, page.getContent().get(0)).toString());
+    }
+
+    @Test
+    void anHqlSelectNewMapReturnsTheMapsItCreates() {
+        newEmployee("Alice", true);
+        flushAndClear();
+
+        Page<Object> page = executor.executeRuntimeQuery(
+            new RuntimeQuery("select new map(e.name as name) from Employee e", false, QueryType.SELECT, List.of()), PageRequest.of(0, 10));
+
+        assertEquals(List.of(Map.of("name", "Alice")), page.getContent());
+    }
+
+    @Test
+    void aSortedHqlSelectWithoutAliasesReturnsMapsKeyedByPosition() {
+        newEmployee("Bob", true);
+        newEmployee("Alice", true);
+        flushAndClear();
+
+        Page<Object> page = executor.executeRuntimeQuery(
+            new RuntimeQuery("select e.name from Employee e", false, QueryType.SELECT, List.of()),
+            PageRequest.of(0, 10, Sort.by("e.name")));
+
+        assertEquals(List.of(Map.of("0", "Alice"), Map.of("0", "Bob")), page.getContent());
+    }
+
+    @Test
+    void anHqlJoinWithoutASelectClauseReturnsArraysThoughASelectClauseIsAddedToRunIt() {
+        Department sales = new Department();
+        sales.setName("Sales");
+        hibernateTemplate.save(sales);
+        newEmployee("Alice", true).setDepartment(sales);
+        flushAndClear();
+
+        Page<Object> page = executor.executeRuntimeQuery(
+            new RuntimeQuery("from Employee e join e.department d", false, QueryType.SELECT, List.of()), PageRequest.of(0, 10));
+
+        assertEquals(1, page.getContent().size());
+        Object[] row = assertInstanceOf(Object[].class, page.getContent().get(0));
+        assertEquals("Alice", assertInstanceOf(Employee.class, row[0]).getName());
+        assertEquals("Sales", assertInstanceOf(Department.class, row[1]).getName());
+    }
+
+    @Test
+    void anHqlQueryWithAliasesThatDoesNotStartWithSelectReturnsMapsKeyedByAlias() {
+        // Hibernate 7 also accepts a select clause at the end of the query, and one after a with clause.
+        newEmployee("Alice", true);
+        flushAndClear();
+
+        for (String hql : List.of("from Employee e select e.name as name",
+            "with names as (select e.name as name from Employee e) select n.name as name from names n")) {
+            List<Object> rows = hibernateTemplate.execute(session -> RuntimeQueryProvider.from(
+                new RuntimeQuery(hql, false, QueryType.SELECT, List.of()), Object.class).getQuery(session).list());
+
+            assertEquals(List.of(Map.of("name", "Alice")), rows, hql);
+        }
     }
 }

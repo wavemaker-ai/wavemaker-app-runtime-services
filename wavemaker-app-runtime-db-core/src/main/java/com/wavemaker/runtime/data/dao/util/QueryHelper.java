@@ -19,6 +19,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 import org.hibernate.Session;
@@ -26,6 +27,7 @@ import org.hibernate.dialect.Dialect;
 import org.hibernate.query.NativeQuery;
 import org.hibernate.query.Query;
 import org.hibernate.query.spi.SqmQuery;
+import org.hibernate.query.sqm.tree.select.SqmDynamicInstantiation;
 import org.hibernate.query.sqm.tree.select.SqmSelectStatement;
 import org.hibernate.query.sqm.tree.select.SqmSelection;
 import org.slf4j.Logger;
@@ -59,6 +61,7 @@ public class QueryHelper {
     private static final String FROM_HQL = "FROM"; //For a Select (*) hibernate query.
     private static final String GROUP_BY = " group by ";
     private static final String ORDER_BY = " order by ";
+    private static final Pattern SELECT_CLAUSE = Pattern.compile("\\s*select\\b", Pattern.CASE_INSENSITIVE);
 
     private QueryHelper() {
     }
@@ -130,15 +133,41 @@ public class QueryHelper {
     }
 
     public static void setResultTransformer(Query query, Class<?> type) {
-        if (query instanceof NativeQuery || hasReturnAliases(query)) {
+        if (query instanceof NativeQuery || returnsTuples(query, query.getQueryString())) {
             query.setTupleTransformer(Transformers.aliasToMappedClass(type));
         }
     }
 
     /**
+     * Tells whether the rows of the HQL query are to be transformed: it is written with a select clause, or it has an aliased selection.
+     * The second covers the queries of Hibernate 7 that do not start with their select clause, like {@code from Employee e select e.name as name}.
+     * A {@code select new} query is left out, its rows are already the objects it creates.
+     *
+     * @param hql the query as the user wrote it
+     */
+    public static boolean returnsTuples(Query<?> query, String hql) {
+        return !createsObjects(query) && (hasSelectClause(hql) || hasReturnAliases(query));
+    }
+
+    /**
+     * Tells whether the select clause of the HQL query creates objects, like {@code select new Dto(e.name)} or
+     * {@code select distinct new map(e.name as name)}.
+     */
+    private static boolean createsObjects(Query<?> query) {
+        if (query instanceof SqmQuery<?> sqmQuery && sqmQuery.getSqmStatement() instanceof SqmSelectStatement<?> select) {
+            for (SqmSelection<?> selection : select.getQuerySpec().getSelectClause().getSelections()) {
+                if (selection.getSelectableNode() instanceof SqmDynamicInstantiation<?>) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * Tells whether the select clause of the HQL query has any aliased selection, like {@code select e.name as name}.
      */
-    public static boolean hasReturnAliases(Query<?> query) {
+    private static boolean hasReturnAliases(Query<?> query) {
         if (query instanceof SqmQuery<?> sqmQuery && sqmQuery.getSqmStatement() instanceof SqmSelectStatement<?> select) {
             for (SqmSelection<?> selection : select.getQuerySpec().getSelectClause().getSelections()) {
                 if (selection.getAlias() != null) {
@@ -147,6 +176,17 @@ public class QueryHelper {
             }
         }
         return false;
+    }
+
+    /**
+     * Tells whether the HQL query starts with a select clause, with or without aliases. A column without an alias is named by its
+     * position, as with Hibernate 5.
+     *
+     * <p>This reads the text of the query as the user wrote it, because the parsed query always has a select clause: Hibernate 7 adds one
+     * to {@code from Employee e}, and {@link HqlQueries} to a query of several roots or joins.
+     */
+    static boolean hasSelectClause(String hql) {
+        return SELECT_CLAUSE.matcher(hql).lookingAt();
     }
 
     public static Query createQuery(final Session session, final boolean isNative, final String query) {
@@ -273,7 +313,9 @@ public class QueryHelper {
 
     public static Query createHQLQuery(String queryString, Map<String, Object> params, final Session session) {
         Query hqlQuery = HqlQueries.create(session, queryString);
-        QueryHelper.setResultTransformer(hqlQuery, Map.class);
+        if (returnsTuples(hqlQuery, queryString)) {
+            hqlQuery.setTupleTransformer(Transformers.aliasToMappedClass(Map.class));
+        }
         ParametersConfigurator.configure(hqlQuery, params);
         return hqlQuery;
     }

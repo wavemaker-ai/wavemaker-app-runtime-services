@@ -17,7 +17,9 @@ import com.wavemaker.runtime.data.transform.Transformers;
 import com.wavemaker.runtime.data.transform.WMResultTransformer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class QueryHelperTest {
 
@@ -50,6 +52,25 @@ class QueryHelperTest {
     void getCountQueryForNativeSqlWrapsInASubquery() {
         assertEquals("select count(*) from (select * from employee_table) wmTempTable",
             QueryHelper.getCountQuery("select * from employee_table", true));
+    }
+
+    // ---- hasSelectClause ----
+
+    @Test
+    void hasSelectClauseIsTrueForAQueryWrittenWithASelectClause() {
+        assertTrue(QueryHelper.hasSelectClause("select e.name from Employee e"));
+        assertTrue(QueryHelper.hasSelectClause("\n  SELECT DISTINCT e.name as name from Employee e"));
+        assertTrue(QueryHelper.hasSelectClause("select(e.name) from Employee e"));
+        assertTrue(QueryHelper.hasSelectClause("select newest.name from Employee newest"));
+        assertTrue(QueryHelper.hasSelectClause("select new com.example.Dto(e.name) from Employee e"));
+    }
+
+    @Test
+    void hasSelectClauseIsFalseWithoutASelectClause() {
+        assertFalse(QueryHelper.hasSelectClause("from Employee e where e.id in (select x.id from Employee x)"));
+        assertFalse(QueryHelper.hasSelectClause("from Employee e where e.name = 'select'"));
+        assertFalse(QueryHelper.hasSelectClause("with names as (select e.name as name from Employee e) select n.name from names n"));
+        assertFalse(QueryHelper.hasSelectClause(""));
     }
 
     // ---- applySortingForHqlQuery (plain property names, no alias mapping) ----
