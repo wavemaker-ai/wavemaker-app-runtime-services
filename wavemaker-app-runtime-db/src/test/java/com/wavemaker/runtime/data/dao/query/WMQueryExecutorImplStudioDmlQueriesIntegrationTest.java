@@ -45,6 +45,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>Two things only this path exercises: the parameter types come from the file's {@code <query-param>} entries
  * (resolved by {@link SessionBackedParameterResolver}), and a SERVER variable parameter, which the generated service
  * never puts in the map, is filled in at execution time from its renamed {@code SERVER__<variable>__<param>} name.
+ * For a native query Hibernate 7 keeps no {@code <query-param>} types, so the resolver reads them from the query file
+ * itself.
  */
 class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHibernateIntegrationTest {
 
@@ -102,7 +104,7 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
         Employee stored = reload(NEW_ID);
         assertEquals("Alice", stored.getName());
         assertEquals(0, new BigDecimal("4500.50").compareTo(stored.getSalary()));
-        // The java.sql.Date parameter, declared as such in <query-param>, lands in the LocalDate column unchanged.
+        // The java.sql.Date value, declared as such in <query-param>, lands in the LocalDate column unchanged.
         assertEquals(LocalDate.of(2024, 3, 15), stored.getHireDate());
         assertEquals(Boolean.TRUE, stored.getActive());
     }
@@ -296,13 +298,31 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
     }
 
     @Test
-    void theQueryParamTypesOfANativeQueryAreNotResolved() {
-        // Hibernate 6+ keeps no parameter types for a named native query, so SessionBackedParameterResolver reads them
-        // only for HQL; a native query's values are bound by their own Java type. (Hibernate 5 resolved them too.)
+    void theQueryParamTypesOfANativeQueryAreResolved() {
+        // Hibernate 7 reads the <query-param> types of a native <sql-query> at boot but its NamedNativeQueryMemento
+        // keeps none, so the resolver reads them from the query file (Hibernate 5 kept them).
         ParameterTypeResolver resolver = new SessionBackedParameterResolver(sessionFactory)
             .getResolver("studioInsertEmployee");
 
-        assertTrue(resolver.resolveType("id").isEmpty());
-        assertTrue(resolver.resolveType("hireDate").isEmpty());
+        assertEquals(Long.class, resolver.resolveType("id").map(BasicType::getJavaType).orElseThrow());
+        assertEquals(Date.class, resolver.resolveType("hireDate").map(BasicType::getJavaType).orElseThrow());
+    }
+
+    @Test
+    void aNullParameterOfANativeQueryIsBoundWithItsDeclaredTypeWhereNothingElseGivesIt() {
+        // In "(:hireDate is null or hireDate > :hireDate)" a null has no Java type to infer from and nothing around
+        // the first :hireDate gives the database one, so only the declared java.sql.Date can. Without it Postgres
+        // fails with "could not determine data type of parameter $2".
+        Long hired2019 = saveEmployee("Alice", "100", LocalDate.of(2019, 6, 1), true);
+        Long hired2023 = saveEmployee("Bob", "200", LocalDate.of(2023, 6, 1), true);
+        flushAndClear();
+
+        int updated = executor.executeNamedQueryForUpdate("studioUpdateActiveHiredAfterOptional",
+            params("active", false, "hireDate", null));
+
+        // A null filter means every row.
+        assertEquals(2, updated);
+        assertEquals(Boolean.FALSE, reload(hired2019).getActive());
+        assertEquals(Boolean.FALSE, reload(hired2023).getActive());
     }
 }

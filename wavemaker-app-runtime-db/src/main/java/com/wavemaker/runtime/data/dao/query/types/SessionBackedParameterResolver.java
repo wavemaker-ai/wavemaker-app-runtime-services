@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.query.sqm.spi.NamedSqmQueryMemento;
 import org.hibernate.type.BasicType;
@@ -26,17 +27,30 @@ import org.hibernate.type.BasicType;
 import com.wavemaker.runtime.data.util.HibernateUtils;
 
 /**
+ * Resolves the declared ({@code <query-param>}) parameter types of the named queries of a session factory. Hibernate
+ * keeps them for an HQL query; for a native query they are read from the hbm.xml query files the session factory
+ * loaded (see {@link NativeQueryParameterTypes}).
+ *
  * @author <a href="mailto:dilip.gundu@wavemaker.com">Dilip Kumar</a>
  * @since 21/7/17
  */
 public class SessionBackedParameterResolver {
 
+    // The setting through which DataServiceBeansRegistrar hands Hibernate the data service's query file.
+    private static final String HBM_XML_FILES = "hibernate.hbm_xml_files";
+
     private final SessionFactoryImplementor factory;
+
+    private final Map<String, Map<String, String>> nativeQueryParameterTypes;
 
     private final Map<String, ParameterTypeResolver> resolversCache;
 
     public SessionBackedParameterResolver(final SessionFactoryImplementor factory) {
         this.factory = factory;
+        Object hbmXmlFiles = factory.getProperties().get(HBM_XML_FILES);
+        ClassLoaderService classLoaderService = factory.getServiceRegistry().requireService(ClassLoaderService.class);
+        this.nativeQueryParameterTypes = NativeQueryParameterTypes.read(
+            hbmXmlFiles == null ? null : hbmXmlFiles.toString(), classLoaderService::locateResourceStream);
 
         resolversCache = new ConcurrentHashMap<>();
     }
@@ -45,9 +59,8 @@ public class SessionBackedParameterResolver {
         return resolversCache.computeIfAbsent(queryName, name -> {
             Map<String, BasicType<?>> typesMap = new HashMap<>();
 
-            // The parameter types are declared only for the HQL queries.
             final NamedSqmQueryMemento<?> memento = factory.getQueryEngine().getNamedObjectRepository().getSqmQueryMemento(name);
-            final Map<String, String> parameterTypes = memento == null ? null : memento.getParameterTypes();
+            final Map<String, String> parameterTypes = memento != null ? memento.getParameterTypes() : nativeQueryParameterTypes.get(name);
 
             if (parameterTypes != null) {
                 parameterTypes.forEach((paramName, paramType) -> {

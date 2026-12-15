@@ -56,6 +56,16 @@
         <query-param name="active" type="java.lang.Boolean"/>
     </sql-query>
 
+    <!-- An optional filter: a null hireDate means every row. Nothing around the first :hireDate tells the database
+         its type, so the declared java.sql.Date is what makes a null bind as a date. -->
+    <sql-query name="studioUpdateActiveHiredAfterOptional">
+        <![CDATA[
+        update Employee set active = :active where (:hireDate is null or hireDate > :hireDate)
+        ]]>
+        <query-param name="active" type="java.lang.Boolean"/>
+        <query-param name="hireDate" type="java.sql.Date"/>
+    </sql-query>
+
     <query name="studioHqlUpdateActiveByName">
         <![CDATA[
         update Employee e set e.active = :active where e.name = :name
