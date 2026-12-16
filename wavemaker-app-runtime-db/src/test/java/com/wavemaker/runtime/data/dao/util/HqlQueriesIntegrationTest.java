@@ -60,6 +60,19 @@ class HqlQueriesIntegrationTest extends AbstractHibernateIntegrationTest {
     }
 
     @Test
+    void anAssociationComparedWithANumberRuns() {
+        assertRuns("from Employee e where e.department = 1");
+        assertRuns("from Employee e where e.department in (1, 2)");
+    }
+
+    @Test
+    void anUpdateWrittenWithFromRuns() {
+        String hql = "update from Employee e set e.name = :n where e.id = :id";
+        assertDoesNotThrow(() -> hibernateTemplate.execute(session -> HqlQueries.create(session, hql)
+            .setParameter("n", "x").setParameter("id", -1L).executeUpdate()), hql);
+    }
+
+    @Test
     void aQueryHibernateAcceptsIsNotChanged() {
         assertRuns("from Employee e where e.id = 1");
         assertRuns("from Employee e where e.manager is null");
@@ -145,6 +158,8 @@ class HqlQueriesIntegrationTest extends AbstractHibernateIntegrationTest {
             Map.of("v", sales.getId()));
         assertSameRows("from Employee where id = '" + ann.getId() + "'", "from Employee e where e.id = :v", Map.of("v", ann.getId()));
         assertSameRows("from Employee e where year(e.hireDate) = '2024'", "from Employee e where year(e.hireDate) = :v", Map.of("v", 2024));
+        assertSameRows("from Employee e where e.department = " + sales.getId(), "from Employee e where e.department.id = :v",
+            Map.of("v", sales.getId()));
         assertSameRows("from Employee e where e.manager = null", "from Employee e where e.manager is null", Map.of());
         assertSameRows("from Employee e where e.id in (select x.id from Employee x where x.salary >= '200')",
             "from Employee e where e.id in (select x.id from Employee x where x.salary >= :v)", Map.of("v", new BigDecimal("200")));

@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -29,7 +30,11 @@ import java.util.regex.Pattern;
  *   <li>a string literal compared with a number, a date, a timestamp or a boolean (in a comparison, a between or an in list) to the
  *   literal of that type: {@code '1'} to {@code 1}, {@code '2024-01-15'} to {@code {d '2024-01-15'}}, {@code '2024-01-15 10:30'} to
  *   {@code {ts '2024-01-15 10:30:00'}}, {@code 'Y'} to {@code true}. The database converted the string to that value in Hibernate 5;</li>
- *   <li>a query with several roots or joins and no select clause, to one that selects each of them, as Hibernate 5 did.</li>
+ *   <li>a query with several roots or joins and no select clause, to one that selects each of them, as Hibernate 5 did;</li>
+ *   <li>an association compared with a number, in a comparison or an in list, to its id: {@code e.department = 1} to
+ *   {@code e.department.id = 1}, which is what Hibernate 5 compared. An association whose entity has no single id of a basic type is
+ *   left as it is;</li>
+ *   <li>an update written with {@code from}, {@code update from Employee e set ...}, to {@code update Employee e set ...}.</li>
  * </ul>
  * The type of what a literal is compared with comes from the {@link EntityTypes}: an attribute, written {@code alias.attribute},
  * {@code alias.association.attribute} or, with a single root, just {@code attribute}, or a function of one, like
@@ -47,13 +52,16 @@ public final class HqlRewriter {
 
     /**
      * What the entities of the data service say: the type of an attribute (string, boolean, date, timestamp, integer or decimal, or
-     * null when it is none of those) and the entity that an association leads to.
+     * null when it is none of those), the entity that an association leads to, and the name of the id attribute of an entity (null
+     * when it has no single id of a basic type).
      */
     public interface EntityTypes {
 
         String typeOf(String entity, String attribute);
 
         String targetOf(String entity, String association);
+
+        String idOf(String entity);
     }
 
     /**
@@ -107,6 +115,9 @@ public final class HqlRewriter {
     // what can come right after a literal, and the operand after that
     private static final Pattern COMPARISON_AFTER = Pattern.compile("\\s*" + COMPARISON);
     private static final Pattern OPERAND_AFTER = Pattern.compile("\\s*" + OPERAND);
+    private static final Pattern UPDATE_FROM = Pattern.compile("^(\\s*update)\\s+from\\b", Pattern.CASE_INSENSITIVE);
+    // a number written without quotes, not part of a name, a path or a positional parameter
+    private static final Pattern NUMBER = Pattern.compile("(?<![\\w.:?])-?\\d+(?:\\.\\d+)?(?![\\w.])");
     private static final Pattern DATE_TIME = Pattern.compile("(\\d{4}-\\d{2}-\\d{2})(?:[ T](\\d{2}:\\d{2})(:\\d{2}(?:\\.\\d+)?)?)?");
 
     private HqlRewriter() {
@@ -121,17 +132,86 @@ public final class HqlRewriter {
      * that is run for the rows of one entity.
      */
     public static Result rewrite(String hql, EntityTypes model, boolean canAddSelect) {
-        String masked = maskLiterals(hql);
+        List<String> changes = new ArrayList<>();
+        // the from of an update first, as it would be read as the entity of the update
+        String withoutFrom = fixUpdateFrom(hql, changes);
+        String withIds = fixAssociationNumbers(withoutFrom, model, changes);
+        String masked = maskLiterals(withIds);
         List<Scope> scopes = readScopes(masked, model);
         List<String> literalChanges = new ArrayList<>();
-        String updated = fixLiterals(hql, masked, scopes, model, literalChanges);
-        List<String> changes = new ArrayList<>();
+        String updated = fixLiterals(withIds, masked, scopes, model, literalChanges);
         updated = fixNullComparisons(updated, changes);
         changes.addAll(literalChanges);
         if (canAddSelect) {
             updated = addSelect(updated, scopes.get(0), changes);
         }
         return new Result(updated, List.copyOf(changes));
+    }
+
+    // ---------------------------------------------------------------- update from
+
+    private static String fixUpdateFrom(String hql, List<String> changes) {
+        Matcher updateFrom = UPDATE_FROM.matcher(maskLiterals(hql));
+        if (!updateFrom.find()) {
+            return hql;
+        }
+        changes.add("removed the from of the update");
+        return hql.substring(0, updateFrom.end(1)) + hql.substring(updateFrom.end());
+    }
+
+    // ---------------------------------------------------------------- an association compared with a number
+
+    /**
+     * Compares the id of an association that is compared with a number, as Hibernate 5 did. Hibernate 7 checks the rewritten query, so
+     * a path that is a collection and not a single association is left as it is written.
+     */
+    private static String fixAssociationNumbers(String hql, EntityTypes model, List<String> changes) {
+        String masked = maskLiterals(hql);
+        List<Scope> scopes = readScopes(masked, model);
+        // where to write the id, after the path of the association, once for each path, like the one of an in list
+        TreeSet<Integer> ends = new TreeSet<>();
+        Map<Integer, String> ids = new HashMap<>();
+        Matcher number = NUMBER.matcher(masked);
+        while (number.find()) {
+            Matcher operand = comparedWith(masked, number.start(), number.end());
+            if (operand == null || operand.group(3) == null || ends.contains(operand.end(3))) {
+                continue;
+            }
+            String target = targetOfPath(operand.group(3), scopeAt(scopes, number.start()), model);
+            String id = target == null ? null : model.idOf(target);
+            if (id != null) {
+                ends.add(operand.end(3));
+                ids.put(operand.end(3), id);
+                changes.add("compared the id of " + operand.group(3) + " with the number, as " + operand.group(3) + "." + id);
+            }
+        }
+        StringBuilder result = new StringBuilder(hql);
+        for (int end : ends.descendingSet()) {
+            result.insert(end, "." + ids.get(end));
+        }
+        return result.toString();
+    }
+
+    /**
+     * The entity that the path leads to when its last name is an association, or null when it is an attribute or not known.
+     */
+    private static String targetOfPath(String path, Scope scope, EntityTypes model) {
+        String[] names = path.split("\\.");
+        String entity;
+        int next;
+        if (names.length > 1 && scope.aliases().containsKey(names[0])) {
+            entity = scope.aliases().get(names[0]);
+            next = 1;
+        } else if (scope.singleRoot() != null && !scope.aliases().containsKey(names[0])) {
+            entity = scope.singleRoot();
+            next = 0;
+        } else {
+            return null;
+        }
+        for (; next < names.length && entity != null; next++) {
+            entity = model.targetOf(entity, names[next]);
+        }
+        return entity;
     }
 
     // ---------------------------------------------------------------- string literals of a number, a date or a boolean

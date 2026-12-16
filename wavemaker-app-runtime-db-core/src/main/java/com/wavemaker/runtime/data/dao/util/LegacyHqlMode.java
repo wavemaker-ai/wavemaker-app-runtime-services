@@ -35,6 +35,7 @@ import jakarta.persistence.metamodel.Attribute;
 import jakarta.persistence.metamodel.EntityType;
 import jakarta.persistence.metamodel.PluralAttribute;
 import jakarta.persistence.metamodel.SingularAttribute;
+import jakarta.persistence.metamodel.Type;
 
 /**
  * The legacy mode of one data service, which has queries written for Hibernate 5: it upgrades its queries to the form Hibernate 7
@@ -128,6 +129,18 @@ public final class LegacyHqlMode implements HqlRewriter.EntityTypes {
             return target.getName();
         }
         return null;
+    }
+
+    @Override
+    public String idOf(String entity) {
+        EntityType<?> type = entities.get(entity);
+        if (type == null || !type.hasSingleIdAttribute()) {
+            return null;
+        }
+        // an embedded id is a single attribute too, but it is not compared with a number
+        return type.getSingularAttributes().stream()
+            .filter(attribute -> attribute.isId() && attribute.getType().getPersistenceType() == Type.PersistenceType.BASIC)
+            .map(Attribute::getName).findFirst().orElse(null);
     }
 
     private Attribute<?, ?> attributeOf(String entity, String attribute) {

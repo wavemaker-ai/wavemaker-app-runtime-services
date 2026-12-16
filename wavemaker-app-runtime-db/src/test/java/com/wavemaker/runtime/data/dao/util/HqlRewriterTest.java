@@ -29,7 +29,20 @@ class HqlRewriterTest {
 
         @Override
         public String targetOf(String entity, String attribute) {
-            return "Emp.dept".equals(entity + "." + attribute) ? "Rec" : null;
+            return switch (entity + "." + attribute) {
+                case "Emp.dept" -> "Rec";
+                case "Emp.team" -> "Team";
+                default -> null;
+            };
+        }
+
+        @Override
+        public String idOf(String entity) {
+            // Team has a composite id
+            return switch (entity) {
+                case "Rec", "Emp" -> "id";
+                default -> null;
+            };
         }
     };
 
@@ -123,6 +136,50 @@ class HqlRewriterTest {
     @Test
     void theChangesAreNamed() {
         assertTrue(HqlRewriter.rewrite("from Rec r where r.id = '1'", MODEL).changes().get(0).contains("r.id"));
+    }
+
+    // ---------------------------------------------------------------- an association compared with a number
+
+    @Test
+    void anAssociationComparedWithANumberComparesItsId() {
+        assertEquals("from Emp e where e.dept.id = 1", rewritten("from Emp e where e.dept = 1"));
+        assertEquals("from Emp e where e.dept.id <> 1", rewritten("from Emp e where e.dept <> 1"));
+        assertEquals("from Emp e where 1 = e.dept.id", rewritten("from Emp e where 1 = e.dept"));
+        assertEquals("from Emp e where e.dept.id in (1, 2)", rewritten("from Emp e where e.dept in (1, 2)"));
+        assertEquals("from Emp where dept.id = 1", rewritten("from Emp where dept = 1"));
+        assertEquals("update Emp e set e.code = 2 where e.dept.id = 1", rewritten("update Emp e set e.code = 2 where e.dept = 1"));
+        assertEquals("from Emp e where e.id in (select x.id from Emp x where x.dept.id = 1)",
+            rewritten("from Emp e where e.id in (select x.id from Emp x where x.dept = 1)"));
+    }
+
+    @Test
+    void anAssociationComparedWithANumberIsNamedInTheChanges() {
+        assertTrue(HqlRewriter.rewrite("from Emp e where e.dept = 1", MODEL).changes().get(0).contains("e.dept.id"));
+    }
+
+    @Test
+    void anAttributeAnAssociationWithoutASingleIdOrAParameterIsNotChanged() {
+        for (String hql : new String[]{"from Emp e where e.code = 1", "from Emp e where e.dept.id = 1", "from Emp e where e.team = 1",
+            "from Emp e where e.dept = :dept", "from Emp e where e.dept = ?1", "from Emp e where e.unknown = 1",
+            "from Emp e where substring(e.code, 1, 2) = :c"}) {
+            assertFalse(HqlRewriter.rewrite(hql, MODEL).changed(), hql);
+        }
+    }
+
+    // ---------------------------------------------------------------- update from
+
+    @Test
+    void theFromOfAnUpdateIsRemoved() {
+        assertEquals("update Emp e set e.code = 2 where e.id = :id", rewritten("update from Emp e set e.code = 2 where e.id = :id"));
+        assertEquals("UPDATE Emp set code = 2", rewritten("UPDATE FROM Emp set code = 2"));
+        assertEquals("update Rec r set r.flag = true where r.id is null", rewritten("update from Rec r set r.flag = 'Y' where r.id = null"));
+    }
+
+    @Test
+    void anUpdateWithoutFromAndADeleteFromAreNotChanged() {
+        assertFalse(HqlRewriter.rewrite("update Emp e set e.code = 2", MODEL).changed());
+        assertFalse(HqlRewriter.rewrite("delete from Emp e where e.id = :id", MODEL).changed());
+        assertFalse(HqlRewriter.rewrite("update Emp e set e.text = 'update from'", MODEL).changed());
     }
 
     // ---------------------------------------------------------------- what a literal is compared with
