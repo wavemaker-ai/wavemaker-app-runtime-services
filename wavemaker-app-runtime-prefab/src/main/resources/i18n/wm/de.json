@@ -1,0 +1,4 @@
+{
+  "com.wavemaker.runtime.invalid.url.for.accessing.prefab" : "invalid url for accessing prefab : {0}",
+  "com.wavemaker.runtime.prefab.not.found" : " prefab [{0}] does not exist in the application"
+}

@@ -1,0 +1,5 @@
+{
+  "com.wavemaker.runtime.cannot.instantiate.class" : "Cannot instantiate class {0}",
+  "com.wavemaker.runtime.error.while.executing.procedure" : "Error while executing Procedure",
+  "com.wavemaker.runtime.sql.type.code.not.found" : "Cannot find SQL Type code for java type {0}"
+}

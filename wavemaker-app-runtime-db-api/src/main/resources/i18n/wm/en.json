@@ -1,0 +1,6 @@
+{
+  "com.wavemaker.runtime.invalid.wm_data_json" : "Invalid Input : wm_data_json part can not be NULL or Empty",
+  "com.wavemaker.runtime.multipart.request.read.error" : "Error while reading multipart request for parameter{0}",
+  "com.wavemaker.runtime.parameter.found" : "Parameter found with name: {0}",
+  "com.wavemaker.runtime.wm.data.body.read.error": "Error while reading wm data body"
+}

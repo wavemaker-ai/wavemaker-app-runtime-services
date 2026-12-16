@@ -22,6 +22,7 @@ dependencies {
     implementation(appDependenciesLibs.snakeyaml)
     implementation(appDependenciesLibs.jackson.dataformat.yaml)
     implementation(appDependenciesLibs.slf4j.api)
+    implementation(appDependenciesLibs.tika.core)
     compileOnly(appDependenciesLibs.jakarta.servlet.api)
     testImplementation(appDependenciesLibs.test.jsonassert)
 }

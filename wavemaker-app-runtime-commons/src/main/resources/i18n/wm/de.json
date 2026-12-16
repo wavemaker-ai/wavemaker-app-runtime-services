@@ -1,0 +1,10 @@
+{
+  "com.wavemaker.runtime.file.deletion.error" : "Deletion of file at {0} is not allowed. ",
+  "com.wavemaker.runtime.file.upload.extension$not_allowed": "File extension is not allowed for upload.",
+  "com.wavemaker.runtime.file.upload.targetFileName.cannot.be.empty": "Upload target file name cannot be empty.",
+  "com.wavemaker.runtime.file.writing.exception" : "Exception while writing to export file.",
+  "com.wavemaker.runtime.unreadable.type": "Cannot read the object of type {0}",
+  "com.wavemaker.runtime.unwritable.type": "Cannot write the object of type {0}",
+  "com.wavemaker.runtime.unsupported.de-serialization": "Does not support DownloadResponse de-serialization",
+  "com.wavemaker.runtime.invalid.attempt.to.build.service.definition" : "Attempt to build service definition from null {0}"
+}
