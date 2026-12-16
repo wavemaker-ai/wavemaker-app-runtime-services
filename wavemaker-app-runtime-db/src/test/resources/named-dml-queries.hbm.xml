@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Insert, update and delete queries in the shape Studio generates them into <serviceId>-queries.hbm.xml
-    (wavemaker-studio-app-db-impl, templates/data/query_procedures/queries/queries.hbm.ftl): native SQL as
-    <sql-query>, HQL as <query>, the query text in CDATA, and one <query-param> per parameter carrying its
-    JavaType class name. A SERVER variable parameter is renamed to SERVER__<variableName>__<parameterName>.
-    Loaded by AbstractHibernateIntegrationTest; exercised by WMQueryExecutorImplStudioDmlQueriesIntegrationTest.
+    Insert, update and delete queries in the format of <serviceId>-queries.hbm.xml, the query file
+    DataServiceBeansRegistrar loads for a data service: native SQL as <sql-query>, HQL as <query>, the query text in
+    CDATA, and one <query-param> per parameter carrying its Java type class name. A SERVER variable parameter is
+    named SERVER__<variableName>__<parameterName>.
+    Loaded by AbstractHibernateIntegrationTest; exercised by WMQueryExecutorImplNamedDmlQueriesIntegrationTest.
 -->
 <!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN"
         "http://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
 <hibernate-mapping>
-    <sql-query name="studioInsertEmployee">
+    <sql-query name="insertEmployee">
         <![CDATA[
         insert into Employee (id, name, salary, hireDate, active) values (:id, :name, :salary, :hireDate, :active)
         ]]>
@@ -20,7 +20,7 @@
         <query-param name="active" type="java.lang.Boolean"/>
     </sql-query>
 
-    <sql-query name="studioInsertEmployeeForCurrentUser">
+    <sql-query name="insertEmployeeForCurrentUser">
         <![CDATA[
         insert into Employee (id, name, active) values (:id, :SERVER__user_name__name, :active)
         ]]>
@@ -29,8 +29,8 @@
         <query-param name="active" type="java.lang.Boolean"/>
     </sql-query>
 
-    <!-- The date, date_time and timestamp SERVER variables, each declared with the JavaType class Studio uses. -->
-    <sql-query name="studioInsertTypedRecordWithServerDateTimes">
+    <!-- The date, date_time and timestamp SERVER variables, each declared with its JavaType class. -->
+    <sql-query name="insertTypedRecordWithServerDateTimes">
         <![CDATA[
         insert into TypedRecord (id, version, day, moment, stamp)
         values (:id, 0, :SERVER__date__day, :SERVER__date_time__moment, :SERVER__timestamp__stamp)
@@ -41,7 +41,7 @@
         <query-param name="SERVER__timestamp__stamp" type="java.sql.Timestamp"/>
     </sql-query>
 
-    <sql-query name="studioUpdateSalaryByName">
+    <sql-query name="updateSalaryByName">
         <![CDATA[
         update Employee set salary = :salary where name = :name
         ]]>
@@ -49,7 +49,7 @@
         <query-param name="name" type="java.lang.String"/>
     </sql-query>
 
-    <sql-query name="studioDeleteByActive">
+    <sql-query name="deleteByActive">
         <![CDATA[
         delete from Employee where active = :active
         ]]>
@@ -58,7 +58,7 @@
 
     <!-- An optional filter: a null hireDate means every row. Nothing around the first :hireDate tells the database
          its type, so the declared java.sql.Date is what makes a null bind as a date. -->
-    <sql-query name="studioUpdateActiveHiredAfterOptional">
+    <sql-query name="updateActiveHiredAfterOptional">
         <![CDATA[
         update Employee set active = :active where (:hireDate is null or hireDate > :hireDate)
         ]]>
@@ -66,7 +66,7 @@
         <query-param name="hireDate" type="java.sql.Date"/>
     </sql-query>
 
-    <query name="studioHqlUpdateActiveByName">
+    <query name="hqlUpdateActiveByName">
         <![CDATA[
         update Employee e set e.active = :active where e.name = :name
         ]]>
@@ -74,7 +74,7 @@
         <query-param name="name" type="java.lang.String"/>
     </query>
 
-    <query name="studioHqlDeleteHiredBefore">
+    <query name="hqlDeleteHiredBefore">
         <![CDATA[
         delete from Employee e where e.hireDate < :hireDate
         ]]>

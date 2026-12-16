@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    SELECT queries in the shape Studio generates them into <serviceId>-queries.hbm.xml
-    (wavemaker-studio-app-db-impl, templates/data/query_procedures/queries/queries.hbm.ftl):
+    SELECT queries in the format of <serviceId>-queries.hbm.xml, the query file DataServiceBeansRegistrar loads for a
+    data service:
     - the query itself, with one <query-param> per parameter and, for a native query, one <return-scalar> per
       returned column;
-    - <name>__count, generated when "fetch count" is on: for native SQL QueryHelper.getCountQuery wraps the query as
-      select count(*) from (...) wmTempTable, for HQL it becomes select count(*) from ...;
-    - <name>__identifier, generated when the response has identifier columns: QueryCodegenEntityBuilder wraps the
-      query as select * from (...) wmTempTable where "<column>"=:<param>, used to fetch one row (e.g. its Blob).
+    - <name>__count, the count query of a paginated query: for native SQL select count(*) from (...) wmTempTable, for
+      HQL select count(*) from ...;
+    - <name>__identifier, present when the response has identifier columns: select * from (...) wmTempTable where
+      "<column>"=:<param>, used to fetch one row (e.g. its Blob).
       The column is quoted with the dialect's quote character, so on MySQL it is `<column>` (see
-      studioEmployeesByActive__identifierMySql): there "<column>" would be a string and match no row.
-    Loaded by AbstractHibernateIntegrationTest; exercised by WMQueryExecutorImplStudioSelectQueriesIntegrationTest.
+      employeesByActive__identifierMySql): there "<column>" would be a string and match no row.
+    Loaded by AbstractHibernateIntegrationTest; exercised by WMQueryExecutorImplNamedSelectQueriesIntegrationTest.
 -->
 <!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN"
         "http://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
 <hibernate-mapping>
-    <sql-query name="studioEmployeesByActive">
+    <sql-query name="employeesByActive">
         <![CDATA[
         select id as "id", name as "name", salary as "salary", hireDate as "hireDate" from Employee where active = :active
         ]]>
@@ -26,21 +26,21 @@
         <return-scalar column="hireDate" type="java.sql.Date"/>
     </sql-query>
 
-    <sql-query name="studioEmployeesByActive__count">
+    <sql-query name="employeesByActive__count">
         <![CDATA[
         select count(*) from (select id as "id", name as "name", salary as "salary", hireDate as "hireDate" from Employee where active = :active) wmTempTable
         ]]>
         <query-param name="active" type="java.lang.Boolean"/>
     </sql-query>
 
-    <sql-query name="studioEmployeesByActive__identifier">
+    <sql-query name="employeesByActive__identifier">
         <![CDATA[
         select * from (select id as "id", name as "name", salary as "salary", hireDate as "hireDate" from Employee where active = :active) wmTempTable where "id"=:id
         ]]>
         <query-param name="active" type="java.lang.Boolean"/>
         <query-param name="id" type="java.lang.Long"/>
     </sql-query>
-    <sql-query name="studioEmployeesByActive__identifierMySql">
+    <sql-query name="employeesByActive__identifierMySql">
         <![CDATA[
         select * from (select id as "id", name as "name", salary as "salary", hireDate as "hireDate" from Employee where active = :active) wmTempTable where `id`=:id
         ]]>
@@ -48,8 +48,8 @@
         <query-param name="id" type="java.lang.Long"/>
     </sql-query>
 
-    <!-- MySQL only (MySqlColumnTypesIntegrationTest): a query over MySQL's own column types as Studio generates it for
-         MySQL, the names in backticks and each column's scalar type as Studio maps it (YEAR to a Short). -->
+    <!-- MySQL only (MySqlColumnTypesIntegrationTest): a query over MySQL's own column types, the names in
+         backticks and each column's scalar type (YEAR to a Short). -->
     <sql-query name="mysqlTypedRows">
         <![CDATA[
         select ROW_ID as `rowId`, FLAG as `flag`, MADE_YEAR as `madeYear`, OPENS_AT as `opensAt`, ATTRIBUTES as `attributes`, NAME as `name`, OPENED_ON as `openedOn` from HRDB_MYSQL_TYPED_ROW order by ROW_ID
@@ -68,14 +68,14 @@
         ]]>
     </sql-query>
 
-    <query name="studioHqlEmployeeNamesByActive">
+    <query name="hqlEmployeeNamesByActive">
         <![CDATA[
         select e.name as name, e.salary as salary from Employee e where e.active = :active
         ]]>
         <query-param name="active" type="java.lang.Boolean"/>
     </query>
 
-    <query name="studioHqlEmployeeNamesByActive__count">
+    <query name="hqlEmployeeNamesByActive__count">
         <![CDATA[
         select count(*) from Employee e where e.active = :active
         ]]>

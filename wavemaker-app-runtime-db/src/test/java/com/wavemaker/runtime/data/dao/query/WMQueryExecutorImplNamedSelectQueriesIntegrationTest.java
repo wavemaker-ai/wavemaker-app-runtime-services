@@ -31,17 +31,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * SELECT queries the way a Studio app runs them. Studio writes each query into {@code <serviceId>-queries.hbm.xml},
- * together with a {@code <name>__count} query when "fetch count" is on and a {@code <name>__identifier} query when the
- * response has identifier columns, and generates a response class whose fields carry {@code @ColumnAlias}. The
- * generated service calls {@link WMQueryExecutor#executeNamedQuery(String, Map, Class, org.springframework.data.domain.Pageable)}
+ * SELECT named queries the way an app's data service runs them. Its {@code <serviceId>-queries.hbm.xml} holds each
+ * query, together with a {@code <name>__count} query for a paginated result and a {@code <name>__identifier} query
+ * when the response has identifier columns, and its response class has fields that carry {@code @ColumnAlias}. The
+ * service calls {@link WMQueryExecutor#executeNamedQuery(String, Map, Class, org.springframework.data.domain.Pageable)}
  * for the paginated result, and fetches a single row through the identifier query (for a Blob download). These tests
- * make those calls against the queries in {@code studio-select-queries.hbm.xml}, written in the generated shape.
+ * make those calls against the queries in {@code named-select-queries.hbm.xml}, which has the same format.
  *
  * <p>The SELECT tests in the HQL and native SQL test classes use {@code @NamedQuery} annotations instead, so they
  * never load a query, its count query or its parameter types from a queries file.
  */
-class WMQueryExecutorImplStudioSelectQueriesIntegrationTest extends AbstractHibernateIntegrationTest {
+class WMQueryExecutorImplNamedSelectQueriesIntegrationTest extends AbstractHibernateIntegrationTest {
 
     private WMQueryExecutorImpl executor;
 
@@ -55,8 +55,8 @@ class WMQueryExecutorImplStudioSelectQueriesIntegrationTest extends AbstractHibe
         init.invoke(executor);
     }
 
-    /** Shaped like the response class Studio generates for studioEmployeesByActive (templates/.../pojo.ftl). */
-    public static class StudioEmployeesByActiveResponse {
+    /** The response class of employeesByActive. */
+    public static class EmployeesByActiveResponse {
         @ColumnAlias("id")
         private Long id;
         @ColumnAlias("name")
@@ -99,8 +99,8 @@ class WMQueryExecutorImplStudioSelectQueriesIntegrationTest extends AbstractHibe
         }
     }
 
-    /** Shaped like the response class Studio generates for studioHqlEmployeeNamesByActive. */
-    public static class StudioHqlEmployeeNamesByActiveResponse {
+    /** The response class of hqlEmployeeNamesByActive. */
+    public static class HqlEmployeeNamesByActiveResponse {
         @ColumnAlias("name")
         private String name;
         @ColumnAlias("salary")
@@ -155,11 +155,11 @@ class WMQueryExecutorImplStudioSelectQueriesIntegrationTest extends AbstractHibe
         saveEmployee("Dave", "400", LocalDate.of(2023, 4, 30), false);
         flushAndClear();
 
-        Page<StudioEmployeesByActiveResponse> page = executor.executeNamedQuery("studioEmployeesByActive",
-            params("active", true), StudioEmployeesByActiveResponse.class, PageRequest.of(0, 10));
+        Page<EmployeesByActiveResponse> page = executor.executeNamedQuery("employeesByActive",
+            params("active", true), EmployeesByActiveResponse.class, PageRequest.of(0, 10));
 
         assertEquals(1, page.getContent().size());
-        StudioEmployeesByActiveResponse alice = page.getContent().get(0);
+        EmployeesByActiveResponse alice = page.getContent().get(0);
         assertEquals(aliceId, alice.getId());
         assertEquals("Alice", alice.getName());
         assertEquals(0, new BigDecimal("100.50").compareTo(alice.getSalary()));
@@ -170,10 +170,10 @@ class WMQueryExecutorImplStudioSelectQueriesIntegrationTest extends AbstractHibe
     void aNativeSelectTakesItsTotalFromTheGeneratedCountQueryAndPagesTheRows() {
         saveThreeActiveEmployeesAndOneInactive();
 
-        Page<StudioEmployeesByActiveResponse> firstPage = executor.executeNamedQuery("studioEmployeesByActive",
-            params("active", true), StudioEmployeesByActiveResponse.class, PageRequest.of(0, 2));
-        Page<StudioEmployeesByActiveResponse> secondPage = executor.executeNamedQuery("studioEmployeesByActive",
-            params("active", true), StudioEmployeesByActiveResponse.class, PageRequest.of(1, 2));
+        Page<EmployeesByActiveResponse> firstPage = executor.executeNamedQuery("employeesByActive",
+            params("active", true), EmployeesByActiveResponse.class, PageRequest.of(0, 2));
+        Page<EmployeesByActiveResponse> secondPage = executor.executeNamedQuery("employeesByActive",
+            params("active", true), EmployeesByActiveResponse.class, PageRequest.of(1, 2));
 
         assertEquals(3, firstPage.getTotalElements());
         assertEquals(2, firstPage.getTotalPages());
@@ -181,15 +181,15 @@ class WMQueryExecutorImplStudioSelectQueriesIntegrationTest extends AbstractHibe
         assertEquals(1, secondPage.getContent().size());
         List<String> allNames = List.of(firstPage, secondPage).stream()
             .flatMap(page -> page.getContent().stream())
-            .map(StudioEmployeesByActiveResponse::getName)
+            .map(EmployeesByActiveResponse::getName)
             .sorted(Comparator.naturalOrder())
             .toList();
         assertEquals(List.of("Alice", "Bob", "Carol"), allNames);
     }
 
-    /** The __identifier query as Studio generates it for the database: the column in the dialect's quotes. */
+    /** The __identifier query for the database: the column in the dialect's quotes. */
     private static String identifierQuery() {
-        return isMySql() ? "studioEmployeesByActive__identifierMySql" : "studioEmployeesByActive__identifier";
+        return isMySql() ? "employeesByActive__identifierMySql" : "employeesByActive__identifier";
     }
 
     @Test
@@ -199,9 +199,9 @@ class WMQueryExecutorImplStudioSelectQueriesIntegrationTest extends AbstractHibe
         flushAndClear();
 
         // As the generated get<Blob>ContentFor<Query>() method does: the query's own parameters plus the row's id.
-        StudioEmployeesByActiveResponse row = executor.executeNamedQuery(new QueryProcedureInput<>(
+        EmployeesByActiveResponse row = executor.executeNamedQuery(new QueryProcedureInput<>(
             identifierQuery(), params("active", true, "id", bobId),
-            StudioEmployeesByActiveResponse.class));
+            EmployeesByActiveResponse.class));
 
         assertEquals(bobId, row.getId());
         assertEquals("Bob2", row.getName());
@@ -216,19 +216,19 @@ class WMQueryExecutorImplStudioSelectQueriesIntegrationTest extends AbstractHibe
         // The row exists, but not among the rows the query returns for active = true.
         assertThrows(EntityNotFoundException.class, () -> executor.executeNamedQuery(new QueryProcedureInput<>(
             identifierQuery(), params("active", true, "id", inactiveId),
-            StudioEmployeesByActiveResponse.class)));
+            EmployeesByActiveResponse.class)));
     }
 
     @Test
     void anHqlSelectMapsRowsOntoTheGeneratedResponseClassAndTakesItsTotalFromTheGeneratedCountQuery() {
         saveThreeActiveEmployeesAndOneInactive();
 
-        Page<StudioHqlEmployeeNamesByActiveResponse> page = executor.executeNamedQuery(
-            "studioHqlEmployeeNamesByActive", params("active", false),
-            StudioHqlEmployeeNamesByActiveResponse.class, PageRequest.of(0, 10));
+        Page<HqlEmployeeNamesByActiveResponse> page = executor.executeNamedQuery(
+            "hqlEmployeeNamesByActive", params("active", false),
+            HqlEmployeeNamesByActiveResponse.class, PageRequest.of(0, 10));
 
         assertEquals(1, page.getTotalElements());
-        StudioHqlEmployeeNamesByActiveResponse dave = page.getContent().get(0);
+        HqlEmployeeNamesByActiveResponse dave = page.getContent().get(0);
         assertEquals("Dave", dave.getName());
         assertEquals(0, new BigDecimal("400").compareTo(dave.getSalary()));
     }

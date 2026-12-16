@@ -138,10 +138,10 @@ public abstract class AbstractHibernateIntegrationTest {
         };
         factoryBean.setPackagesToScan("com.wavemaker.runtime.data.support.entity");
         factoryBean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
-        // Named queries in the shape Studio generates into <serviceId>-queries.hbm.xml, loaded the way
+        // Named queries in the shape of <serviceId>-queries.hbm.xml, loaded the way
         // DataServiceBeansRegistrar loads that file.
         factoryBean.getJpaPropertyMap().put("hibernate.hbm_xml_files",
-            "studio-dml-queries.hbm.xml,studio-select-queries.hbm.xml");
+            "named-dml-queries.hbm.xml,named-select-queries.hbm.xml");
         // The queries are created through HqlQueries, which rewrites them only for a data service that asks for it.
         factoryBean.getJpaPropertyMap().put(HqlQueries.LEGACY_HQL, new LegacyHqlMode());
         // Only records; every statement still reaches the database unchanged.

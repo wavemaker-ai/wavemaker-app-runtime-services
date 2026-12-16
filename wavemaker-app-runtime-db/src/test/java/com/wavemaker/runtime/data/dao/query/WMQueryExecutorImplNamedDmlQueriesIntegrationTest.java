@@ -36,11 +36,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Insert, update and delete queries the way a Studio app runs them. Studio writes each query into
- * {@code <serviceId>-queries.hbm.xml} and generates a service method that puts the caller's values in a map and calls
+ * Insert, update and delete named queries the way an app's data service runs them: it reads each query from
+ * {@code <serviceId>-queries.hbm.xml}, and its service method puts the caller's values in a map and calls
  * {@link WMQueryExecutor#executeNamedQueryForUpdate(String, Map)}, returning the affected row count. These tests make
- * that same call against the queries in {@code studio-dml-queries.hbm.xml}, written in the generated shape, and check
- * both the returned count and what the database holds afterwards.
+ * that same call against the queries in {@code named-dml-queries.hbm.xml}, which has the same format, and check both
+ * the returned count and what the database holds afterwards.
  *
  * <p>Two things only this path exercises: the parameter types come from the file's {@code <query-param>} entries
  * (resolved by {@link SessionBackedParameterResolver}), and a SERVER variable parameter, which the generated service
@@ -48,7 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * For a native query Hibernate 7 keeps no {@code <query-param>} types, so the resolver reads them from the query file
  * itself.
  */
-class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHibernateIntegrationTest {
+class WMQueryExecutorImplNamedDmlQueriesIntegrationTest extends AbstractHibernateIntegrationTest {
 
     // Above any id Hibernate's sequence hands out to the employees saved below.
     private static final long NEW_ID = 9001L;
@@ -96,7 +96,7 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
 
     @Test
     void aNativeInsertReturnsOneAndStoresEveryParameterValue() {
-        int inserted = executor.executeNamedQueryForUpdate("studioInsertEmployee", params(
+        int inserted = executor.executeNamedQueryForUpdate("insertEmployee", params(
             "id", NEW_ID, "name", "Alice", "salary", new BigDecimal("4500.50"),
             "hireDate", Date.valueOf("2024-03-15"), "active", true));
 
@@ -111,7 +111,7 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
 
     @Test
     void aNativeInsertWithANullParameterStoresNull() {
-        int inserted = executor.executeNamedQueryForUpdate("studioInsertEmployee", params(
+        int inserted = executor.executeNamedQueryForUpdate("insertEmployee", params(
             "id", NEW_ID, "name", "Bob", "salary", null, "hireDate", null, "active", false));
 
         assertEquals(1, inserted);
@@ -130,7 +130,7 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
         Map<String, Object> duplicate = params(
             "id", existingId, "name", "Duplicate", "salary", null, "hireDate", null, "active", true);
         assertThrows(DataIntegrityViolationException.class,
-            () -> executor.executeNamedQueryForUpdate("studioInsertEmployee", duplicate));
+            () -> executor.executeNamedQueryForUpdate("insertEmployee", duplicate));
     }
 
     @Test
@@ -138,7 +138,7 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
         ServerVariables.use(variableName -> "user_name".equals(variableName) ? "alice@example.com" : null);
 
         // As in the generated service: only the prompt parameters are in the map, not SERVER__user_name__name.
-        int inserted = executor.executeNamedQueryForUpdate("studioInsertEmployeeForCurrentUser",
+        int inserted = executor.executeNamedQueryForUpdate("insertEmployeeForCurrentUser",
             params("id", NEW_ID, "active", true));
 
         assertEquals(1, inserted);
@@ -152,7 +152,7 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
         // The server value is looked up only when the parameter is missing or null. Browsers cannot reach this: the
         // generated controller has no argument for a SERVER parameter, so only app code calling the executor
         // directly (a scheduled job, an import) can pass one, and its explicit value is used as-is.
-        int inserted = executor.executeNamedQueryForUpdate("studioInsertEmployeeForCurrentUser",
+        int inserted = executor.executeNamedQueryForUpdate("insertEmployeeForCurrentUser",
             params("id", NEW_ID, "SERVER__user_name__name", "system", "active", true));
 
         assertEquals(1, inserted);
@@ -164,7 +164,7 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
         // SecurityService.getUserName() returns null when the request has no authenticated user.
         ServerVariables.use(variableName -> null);
 
-        int inserted = executor.executeNamedQueryForUpdate("studioInsertEmployeeForCurrentUser",
+        int inserted = executor.executeNamedQueryForUpdate("insertEmployeeForCurrentUser",
             params("id", NEW_ID, "active", true));
 
         assertEquals(1, inserted);
@@ -183,7 +183,7 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
         });
         LocalDateTime before = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
 
-        int inserted = executor.executeNamedQueryForUpdate("studioInsertTypedRecordWithServerDateTimes",
+        int inserted = executor.executeNamedQueryForUpdate("insertTypedRecordWithServerDateTimes",
             params("id", NEW_ID));
 
         LocalDateTime after = LocalDateTime.now().plus(1, ChronoUnit.MILLIS);
@@ -207,7 +207,7 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
         Long bob = saveEmployee("Bob", "300", null, true);
         flushAndClear();
 
-        int updated = executor.executeNamedQueryForUpdate("studioUpdateSalaryByName",
+        int updated = executor.executeNamedQueryForUpdate("updateSalaryByName",
             params("salary", new BigDecimal("999"), "name", "Alice"));
 
         assertEquals(2, updated);
@@ -221,7 +221,7 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
         Long bob = saveEmployee("Bob", "300", null, true);
         flushAndClear();
 
-        int updated = executor.executeNamedQueryForUpdate("studioUpdateSalaryByName",
+        int updated = executor.executeNamedQueryForUpdate("updateSalaryByName",
             params("salary", new BigDecimal("999"), "name", "Nobody"));
 
         assertEquals(0, updated);
@@ -235,7 +235,7 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
         Long secondInactive = saveEmployee("Carol", "300", null, false);
         flushAndClear();
 
-        int deleted = executor.executeNamedQueryForUpdate("studioDeleteByActive", params("active", false));
+        int deleted = executor.executeNamedQueryForUpdate("deleteByActive", params("active", false));
 
         assertEquals(2, deleted);
         assertNull(reload(firstInactive));
@@ -248,7 +248,7 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
         Long alice = saveEmployee("Alice", "100", null, true);
         flushAndClear();
 
-        int deleted = executor.executeNamedQueryForUpdate("studioDeleteByActive", params("active", false));
+        int deleted = executor.executeNamedQueryForUpdate("deleteByActive", params("active", false));
 
         assertEquals(0, deleted);
         assertEquals("Alice", reload(alice).getName());
@@ -260,7 +260,7 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
         Long bob = saveEmployee("Bob", "200", null, true);
         flushAndClear();
 
-        int updated = executor.executeNamedQueryForUpdate("studioHqlUpdateActiveByName",
+        int updated = executor.executeNamedQueryForUpdate("hqlUpdateActiveByName",
             params("active", false, "name", "Alice"));
 
         assertEquals(1, updated);
@@ -275,9 +275,9 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
         Long hired2023 = saveEmployee("Carol", "300", LocalDate.of(2023, 6, 1), true);
         flushAndClear();
 
-        // Studio declares an HQL parameter with its entity attribute's Java type - here Employee.hireDate's LocalDate.
+        // An HQL parameter is declared with its entity attribute's Java type - here Employee.hireDate's LocalDate.
         // Hibernate 6+ rejects an argument of another type, e.g. a java.sql.Date for a LocalDate attribute.
-        int deleted = executor.executeNamedQueryForUpdate("studioHqlDeleteHiredBefore",
+        int deleted = executor.executeNamedQueryForUpdate("hqlDeleteHiredBefore",
             params("hireDate", LocalDate.of(2022, 1, 1)));
 
         assertEquals(2, deleted);
@@ -290,10 +290,10 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
     void theParameterTypesOfAnHqlQueryComeFromItsQueryParamEntries() {
         SessionBackedParameterResolver resolvers = new SessionBackedParameterResolver(sessionFactory);
 
-        ParameterTypeResolver update = resolvers.getResolver("studioHqlUpdateActiveByName");
+        ParameterTypeResolver update = resolvers.getResolver("hqlUpdateActiveByName");
         assertEquals(Boolean.class, update.resolveType("active").map(BasicType::getJavaType).orElseThrow());
         assertEquals(String.class, update.resolveType("name").map(BasicType::getJavaType).orElseThrow());
-        assertEquals(LocalDate.class, resolvers.getResolver("studioHqlDeleteHiredBefore")
+        assertEquals(LocalDate.class, resolvers.getResolver("hqlDeleteHiredBefore")
             .resolveType("hireDate").map(BasicType::getJavaType).orElseThrow());
     }
 
@@ -302,7 +302,7 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
         // Hibernate 7 reads the <query-param> types of a native <sql-query> at boot but its NamedNativeQueryMemento
         // keeps none, so the resolver reads them from the query file (Hibernate 5 kept them).
         ParameterTypeResolver resolver = new SessionBackedParameterResolver(sessionFactory)
-            .getResolver("studioInsertEmployee");
+            .getResolver("insertEmployee");
 
         assertEquals(Long.class, resolver.resolveType("id").map(BasicType::getJavaType).orElseThrow());
         assertEquals(Date.class, resolver.resolveType("hireDate").map(BasicType::getJavaType).orElseThrow());
@@ -317,7 +317,7 @@ class WMQueryExecutorImplStudioDmlQueriesIntegrationTest extends AbstractHiberna
         Long hired2023 = saveEmployee("Bob", "200", LocalDate.of(2023, 6, 1), true);
         flushAndClear();
 
-        int updated = executor.executeNamedQueryForUpdate("studioUpdateActiveHiredAfterOptional",
+        int updated = executor.executeNamedQueryForUpdate("updateActiveHiredAfterOptional",
             params("active", false, "hireDate", null));
 
         // A null filter means every row.
