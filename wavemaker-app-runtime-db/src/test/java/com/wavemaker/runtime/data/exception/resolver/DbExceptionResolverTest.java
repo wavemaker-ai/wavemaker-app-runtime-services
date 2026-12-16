@@ -13,13 +13,16 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.hibernate.QueryException;
 import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.exception.GenericJDBCException;
 import org.hibernate.exception.SQLGrammarException;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.InvalidDataAccessResourceUsageException;
 
 import com.wavemaker.commons.MessageResource;
+import com.wavemaker.runtime.data.exception.BlobContentNotFoundException;
 import com.wavemaker.runtime.data.exception.EntityNotFoundException;
 import com.wavemaker.runtime.data.exception.InvalidQueryException;
+import com.wavemaker.runtime.data.exception.QueryParameterMismatchException;
 import com.wavemaker.runtime.exception.resolver.ErrorResolution;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -83,6 +86,47 @@ class DbExceptionResolverTest {
 
         assertEquals(HttpServletResponse.SC_NOT_FOUND, resolution.getStatus());
         assertSame(MessageResource.ENTITY_NOT_FOUND, resolution.getMessageResource());
+    }
+
+    @Test
+    void aGenericJdbcExceptionIsAnInternalServerErrorWithTheRootCauseMessage() {
+        GenericJDBCException exception = new GenericJDBCException("call failed", new SQLException("connection reset"));
+
+        ErrorResolution resolution = new DbExceptionResolver().tryResolve(exception).orElseThrow();
+
+        assertEquals(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, resolution.getStatus());
+        assertSame(MessageResource.UNEXPECTED_ERROR, resolution.getMessageResource());
+        assertArrayEquals(new Object[]{"SQLException: connection reset"}, resolution.getArgs());
+    }
+
+    @Test
+    void aQueryParameterMismatchIsABadRequest() {
+        ErrorResolution resolution = new DbExceptionResolver()
+            .tryResolve(new QueryParameterMismatchException("Parameter empId is missing")).orElseThrow();
+
+        assertEquals(HttpServletResponse.SC_BAD_REQUEST, resolution.getStatus());
+        assertSame(MessageResource.UNEXPECTED_ERROR, resolution.getMessageResource());
+    }
+
+    @Test
+    void aMissingBlobIsNotFound() {
+        ErrorResolution resolution = new DbExceptionResolver()
+            .tryResolve(new BlobContentNotFoundException("No photo for employee 7")).orElseThrow();
+
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, resolution.getStatus());
+        assertSame(MessageResource.ENTITY_NOT_FOUND, resolution.getMessageResource());
+    }
+
+    @Test
+    void aNotFoundExceptionWithItsOwnMessageKeepsItAndItsArgs() {
+        MessageResource noPhoto = MessageResource.create("com.wavemaker.test$NoPhoto");
+
+        ErrorResolution resolution = new DbExceptionResolver()
+            .tryResolve(new BlobContentNotFoundException(noPhoto, "Employee", 7)).orElseThrow();
+
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, resolution.getStatus());
+        assertSame(noPhoto, resolution.getMessageResource());
+        assertArrayEquals(new Object[]{"Employee", 7}, resolution.getArgs());
     }
 
     @Test
