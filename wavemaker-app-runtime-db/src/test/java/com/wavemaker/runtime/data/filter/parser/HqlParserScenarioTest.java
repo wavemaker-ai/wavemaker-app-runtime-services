@@ -12,6 +12,7 @@ import java.util.StringJoiner;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.wavemaker.runtime.data.exception.HqlGrammarException;
@@ -145,14 +146,17 @@ class HqlParserScenarioTest {
         assertThrows(HqlGrammarException.class, () -> parse(wmql));
     }
 
-    // Known bug (runtime-db-tests/lexer-class-cast-on-special-chars): WMHqlAntlrErrorListner casts the recognizer's
-    // input to TokenStream, which is only true for the parser. For a lexer error the input is a CharStream, so it
-    // throws ClassCastException instead of HqlGrammarException. Fails until the bug is fixed.
-    @Tag("known-bug")
     @ParameterizedTest
-    @ValueSource(strings = {"wmString = 'x' #", "wmString=123; delete TABLE Employee;"})
-    void aCharacterTheLexerDoesNotRecogniseIsRejectedAsAGrammarError(String wmql) {
-        assertThrows(HqlGrammarException.class, () -> parse(wmql));
+    @CsvSource(quoteCharacter = '"', value = {
+        "wmString = 'x' #, 15, #",
+        "wmString=123; delete TABLE Employee;, 12, ;"})
+    void aCharacterTheLexerDoesNotRecogniseIsRejectedWithTheQueryAndItsPosition(String wmql, int position, String character) {
+        HqlGrammarException exception = assertThrows(HqlGrammarException.class, () -> parse(wmql));
+
+        Object[] args = exception.getMessageResourceHolder().getArgs();
+        assertEquals(wmql, args[0]);
+        assertEquals(position, args[1]);
+        assertEquals("token recognition error at: '" + character + "'", args[2]);
     }
 
     @Test

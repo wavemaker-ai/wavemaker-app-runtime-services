@@ -16,7 +16,6 @@ package com.wavemaker.runtime.data.filter.parser;
 
 import java.util.List;
 
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -80,8 +79,6 @@ public class HqlParserTest extends HqlParserDataProvider {
         }
     }
 
-    // Known bug: WMHqlAntlrErrorListner throws ClassCastException (ANTLRInputStream cannot be cast to TokenStream) — pre-existing production bug
-    @Tag("known-bug")
     @ParameterizedTest
     @MethodSource("com.wavemaker.runtime.data.filter.parser.utils.dataprovider.HqlParserDataProvider#sqlInjectionQueriesProvider")
     public void sqlInjections(Class dateType, List<String> queries) {

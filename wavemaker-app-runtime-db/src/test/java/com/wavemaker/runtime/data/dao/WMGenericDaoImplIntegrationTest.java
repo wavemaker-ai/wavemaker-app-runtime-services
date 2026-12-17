@@ -473,10 +473,7 @@ class WMGenericDaoImplIntegrationTest extends AbstractHibernateIntegrationTest {
     }
 
     @Test
-    @Tag("known-bug")
     void countWithAFilterTheWmqlLexerRejectsThrowsAnHqlGrammarException() {
-        // Known bug: WMHqlAntlrErrorListner casts the recognizer's input to a TokenStream, but for a lexer error it is a
-        // CharStream, so the listener itself fails with a ClassCastException instead of reporting the bad filter.
         dao.create(employee("Alice", BigDecimal.ONE, true));
 
         assertThrows(com.wavemaker.runtime.data.exception.HqlGrammarException.class,
