@@ -17,7 +17,9 @@ package com.wavemaker.runtime.data.interceptors;
 import java.beans.PropertyDescriptor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Collection;
+import java.util.Iterator;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import org.hibernate.Interceptor;
 import org.hibernate.type.Type;
@@ -38,6 +40,26 @@ public class WMEntityInterceptor implements Interceptor {
 
     public WMEntityInterceptor() {
         this.context = new InterceptorContext();
+    }
+
+    /**
+     * Marks every column of an entity registered by an explicit update as dirty, so the flush writes it, raises its
+     * version and applies its UPDATE-scope values even when its own values did not change. Other entities are left to
+     * the dirty check of Hibernate.
+     */
+    @Override
+    public int[] findDirty(
+        final Object entity, final Object id, final Object[] currentState, final Object[] previousState,
+        final String[] propertyNames, final Type[] types) {
+        if (!ExplicitUpdates.isRegistered(entity)) {
+            return null;
+        }
+        return IntStream.range(0, types.length).filter(i -> !types[i].isCollectionType()).toArray();
+    }
+
+    @Override
+    public void postFlush(final Iterator<Object> entities) {
+        ExplicitUpdates.written(entities);
     }
 
     @Override

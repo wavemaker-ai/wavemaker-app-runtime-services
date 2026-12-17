@@ -14,8 +14,10 @@
  ******************************************************************************/
 package com.wavemaker.runtime.data.dao;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.ListIterator;
@@ -47,6 +49,8 @@ import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.orm.jpa.vendor.HibernateJpaDialect;
 
+import com.wavemaker.runtime.data.interceptors.ExplicitUpdates;
+
 /**
  * Runs the work on the Hibernate session of the current transaction of the data service, or on a new session when there
  * is no transaction. The session factory is the {@code <serviceId>SessionFactory} bean, the transaction is the one of the
@@ -55,6 +59,9 @@ import org.springframework.orm.jpa.vendor.HibernateJpaDialect;
 public class WMSessionTemplate {
 
     private static final HibernateJpaDialect JPA_DIALECT = new HibernateJpaDialect();
+
+    /** Ids per query when the stored children are loaded, below the 1000 values Oracle allows in one IN list. */
+    private static final int CHILD_LOAD_CHUNK_SIZE = 500;
 
     private final EntityManagerFactory entityManagerFactory;
 
@@ -231,7 +238,12 @@ public class WMSessionTemplate {
 
     /**
      * Updates the row of the entity. An entity which has no row fails with an {@link OptimisticLockException}, as the
-     * update of Hibernate 5 did, where merge would insert it.
+     * update of Hibernate 5 did, where merge would insert it. The row is written at the next flush even when nothing in
+     * it changed, as the update of Hibernate 5 wrote it: its version goes up and its UPDATE-scope values are applied, so
+     * a save that changed only the children still conflicts with a concurrent save of the same entity. This relies on
+     * the {@code WMEntityInterceptor} of the data service. A child is written only when it changed. After that flush the
+     * new version and the other written column values are copied onto the entity passed in, as the update of Hibernate 5
+     * left them on it, so the same object can be updated again without a refresh.
      */
     public void update(Object entity) {
         checkTransaction();
@@ -241,7 +253,57 @@ public class WMSessionTemplate {
                 throw new OptimisticLockException("The entity " + entity.getClass().getName() + " with id " + id + " has no row to update");
             }
             persistNewChildren(session, entity);
-            session.merge(entity);
+            loadStoredChildren(session, entity);
+            Object managed = session.merge(entity);
+            ExplicitUpdates.register(managed, () -> copyWrittenValues(managed, entity));
+        });
+    }
+
+    /**
+     * Copies the column values of the managed copy, its version included, onto the entity the caller passed. Relations
+     * and collections stay as the caller built them, so the caller never holds objects of the session.
+     */
+    private void copyWrittenValues(Object managed, Object entity) {
+        if (managed == entity) {
+            return;
+        }
+        EntityPersister persister = persisterOf(managed);
+        Type[] types = persister.getPropertyTypes();
+        Object[] values = persister.getValues(managed);
+        for (int i = 0; i < types.length; i++) {
+            if (!types[i].isAssociationType()) {
+                persister.setValue(entity, i, types[i].deepCopy(values[i], getSessionFactory()));
+            }
+        }
+    }
+
+    /**
+     * Loads the stored children of the cascaded collections in one query per child type and chunk of ids, so the merge
+     * finds them in the session instead of loading each one with its own query.
+     */
+    private void loadStoredChildren(Session session, Object entity) {
+        EntityPersister persister = getSessionFactory().getMappingMetamodel().getEntityDescriptor(Hibernate.getClass(entity));
+        Type[] types = persister.getPropertyTypes();
+        CascadeStyle[] cascadeStyles = persister.getPropertyCascadeStyles();
+        Object[] values = persister.getValues(entity);
+        PersistenceUnitUtil persistenceUnitUtil = session.getEntityManagerFactory().getPersistenceUnitUtil();
+        Map<Class<?>, List<Object>> idsByType = new HashMap<>();
+        for (int i = 0; i < values.length; i++) {
+            if (!types[i].isCollectionType() || !cascadeStyles[i].doCascade(CascadingActions.MERGE)
+                || !(values[i] instanceof Collection<?> children) || !Hibernate.isInitialized(children)) {
+                continue;
+            }
+            for (Object child : children) {
+                Object childId = child == null ? null : persistenceUnitUtil.getIdentifier(child);
+                if (childId != null && !session.contains(child)) {
+                    idsByType.computeIfAbsent(Hibernate.getClass(child), type -> new ArrayList<>()).add(childId);
+                }
+            }
+        }
+        idsByType.forEach((type, ids) -> {
+            for (int from = 0; from < ids.size(); from += CHILD_LOAD_CHUNK_SIZE) {
+                session.findMultiple(type, ids.subList(from, Math.min(from + CHILD_LOAD_CHUNK_SIZE, ids.size())));
+            }
         });
     }
 
