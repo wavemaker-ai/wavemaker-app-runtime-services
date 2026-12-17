@@ -14,11 +14,17 @@
  ******************************************************************************/
 package com.wavemaker.runtime.data.converters;
 
+import com.wavemaker.runtime.data.types.WMBooleanCharJdbcType;
+
 /**
  * Converts a boolean with the rules of the Hibernate 5 types BooleanType, YesNoType and TrueFalseType, which Hibernate 6
  * removed. A character or a text from the database is true when its first character is the true character of the type,
  * in upper or lower case, and a number is true when it is not zero. The text of the UI or a filter is true only for
  * "true".
+ * <p>
+ * Built with entity rules (for YES_OR_NO and TRUE_OR_FALSE), a character or text is read as entities read the column
+ * (see {@link WMBooleanCharJdbcType#readValue}): its first character '1', 'Y' or 'T' is true, '0', 'N' or 'F' false,
+ * and any other value fails.
  */
 public class BooleanCharacterTypeConverter implements JavaTypeConverter {
 
@@ -26,9 +32,16 @@ public class BooleanCharacterTypeConverter implements JavaTypeConverter {
 
     private final char falseCharacter;
 
+    private final boolean entityRules;
+
     public BooleanCharacterTypeConverter(final char trueCharacter, final char falseCharacter) {
+        this(trueCharacter, falseCharacter, false);
+    }
+
+    public BooleanCharacterTypeConverter(final char trueCharacter, final char falseCharacter, final boolean entityRules) {
         this.trueCharacter = trueCharacter;
         this.falseCharacter = falseCharacter;
+        this.entityRules = entityRules;
     }
 
     @Override
@@ -43,6 +56,10 @@ public class BooleanCharacterTypeConverter implements JavaTypeConverter {
         }
         if (value instanceof Number number) {
             return number.intValue() != 0;
+        }
+        if (entityRules && (value instanceof Character || value instanceof String)) {
+            String text = value.toString();
+            return WMBooleanCharJdbcType.readValue(text.isEmpty() ? text : text.substring(0, 1));
         }
         if (value instanceof Character character) {
             return isTrue(character);

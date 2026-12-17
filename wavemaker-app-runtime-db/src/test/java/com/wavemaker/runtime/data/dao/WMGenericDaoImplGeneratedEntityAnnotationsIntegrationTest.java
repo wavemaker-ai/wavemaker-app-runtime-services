@@ -7,6 +7,7 @@
  ******************************************************************************/
 package com.wavemaker.runtime.data.dao;
 
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -31,12 +32,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 /**
- * {@link WMGenericDaoImpl} on entities in the shape Studio generates for Y/N and T/F boolean columns, a version column,
- * a table filter, an ASSIGNED id and a composite key (see {@link HrdbFlagAccount}, {@link HrdbAccount},
- * {@link HrdbActiveAccount} and {@link HrdbEmployeeSkill}) - the annotations Studio's templates changed or still emit
- * for Hibernate 7.
+ * {@link WMGenericDaoImpl} on entities in the shape of generated data service entities for YES_OR_NO and TRUE_OR_FALSE
+ * columns, a version column, a table filter, an ASSIGNED id and a composite key (see {@link HrdbFlagAccount},
+ * {@link HrdbAccount}, {@link HrdbActiveAccount} and {@link HrdbEmployeeSkill}) - the annotations the generated entities
+ * changed or still carry for Hibernate 7.
  */
-class WMGenericDaoImplStudioAnnotationsIntegrationTest extends AbstractHibernateIntegrationTest {
+class WMGenericDaoImplGeneratedEntityAnnotationsIntegrationTest extends AbstractHibernateIntegrationTest {
 
     private TestHrdbAccountDao accountDao;
     private TestHrdbActiveAccountDao activeAccountDao;
@@ -92,7 +93,7 @@ class WMGenericDaoImplStudioAnnotationsIntegrationTest extends AbstractHibernate
         return isPostgres() ? "\"" + name + "\"" : name;
     }
 
-    /** The ACTIVE and VERIFIED values as stored, read with plain SQL so no converter is involved. */
+    /** The ACTIVE and VERIFIED values as stored, read with plain SQL so no column type is involved. */
     private static List<String> storedFlags(int accountId) {
         Object[] row = hibernateTemplate.execute(session -> (Object[]) session.createNativeQuery(
                 "select " + name("ACTIVE") + ", " + name("VERIFIED") + " from " + name("HRDB_FLAG_ACCOUNT")
@@ -131,50 +132,107 @@ class WMGenericDaoImplStudioAnnotationsIntegrationTest extends AbstractHibernate
         return false;
     }
 
-    // ---- YES_OR_NO / TRUE_OR_FALSE: @Convert and the mapping on the getters ----
+    // ---- YES_OR_NO / TRUE_OR_FALSE: @JdbcType and the mapping on the getters ----
     //
     // On HrdbFlagAccount, whose flags are CHAR(1) columns as in a real database. Rows the tests read are inserted with
-    // plain SQL, as existing data is, so a test passes only if the converter really turns 'Y'/'N' and 'T'/'F' into
+    // plain SQL, as existing data is, so a test passes only if the column type really turns the stored characters into
     // booleans and back - writing a Boolean through Hibernate and reading the same Boolean back would pass without it.
     //
-    // With the mapping on the getters (property access) the @Convert must be on the getter too, where Studio's template
-    // emits it since WMS-32219: Hibernate ignores one on the field, and then a write stores '1' (HSQLDB, MySQL) or fails
-    // with "value too long for type character(1)" (Postgres), and a filter on the column matches nothing or fails.
+    // Entities of 12.1 had @Type(yes_no / true_false) on the field while mapping the getters, so Hibernate 5 ignored it
+    // and wrote a plain boolean: '1'/'0' on HSQLDB and MySQL, while Postgres rejected it. WMYesNoJdbcType and
+    // WMTrueFalseJdbcType keep '1'/'0' where it was written and store the type's letters on Postgres. They have to be on
+    // the getter: under property access Hibernate ignores a @JdbcType on the field.
+
+    /** What the column type stores for true and false in ACTIVE (yes/no) and VERIFIED (true/false). */
+    private static List<String> stored(boolean value) {
+        if (isPostgres()) {
+            return value ? List.of("Y", "T") : List.of("N", "F");
+        }
+        return value ? List.of("1", "1") : List.of("0", "0");
+    }
 
     @Test
-    void aYesNoColumnIsStoredAsYOrNAndATrueFalseColumnAsTOrF() {
+    void aBooleanCharColumnIsStoredAs12Dot1StoredIt() {
         flagAccountDao.create(flagAccount(1, true, true));
         flagAccountDao.create(flagAccount(2, false, false));
         flushAndClear();
 
-        assertEquals(List.of("Y", "T"), storedFlags(1));
-        assertEquals(List.of("N", "F"), storedFlags(2));
+        assertEquals(stored(true), storedFlags(1));
+        assertEquals(stored(false), storedFlags(2));
     }
 
     @Test
-    void storedYNAndTFValuesAreReadAsBooleans() {
-        insertFlags(1, "Y", "T");
-        insertFlags(2, "N", "F");
+    void storedOneZeroYNAndTFValuesAreReadAsBooleans() {
+        insertFlags(1, "1", "1");
+        insertFlags(2, "0", "0");
+        insertFlags(3, "Y", "T");
+        insertFlags(4, "n", "f");
         flushAndClear();
 
-        HrdbFlagAccount yes = flagAccountDao.findById(1);
-        HrdbFlagAccount no = flagAccountDao.findById(2);
-
-        assertEquals(List.of(true, true), List.of(yes.getActive(), yes.getVerified()));
-        assertEquals(List.of(false, false), List.of(no.getActive(), no.getVerified()));
+        assertEquals(List.of(true, true), flags(flagAccountDao.findById(1)));
+        assertEquals(List.of(false, false), flags(flagAccountDao.findById(2)));
+        assertEquals(List.of(true, true), flags(flagAccountDao.findById(3)));
+        assertEquals(List.of(false, false), flags(flagAccountDao.findById(4)));
     }
 
     @Test
-    void aBooleanInAQueryFilterIsComparedWithTheStoredYNOrTFValue() {
-        // A grid filter on the column: true has to be bound as 'Y' or 'T' to match the stored value.
-        insertFlags(1, "Y", "T");
-        insertFlags(2, "Y", "F");
-        insertFlags(3, "N", "F");
+    void savingAStoredRowKeepsItsValue() {
+        // Hibernate writes every column on an update, so a read of ACTIVE that gave null would write the null back
+        // when only VERIFIED changes.
+        insertFlags(1, stored(true).get(0), stored(false).get(1));
+        flushAndClear();
+
+        HrdbFlagAccount account = flagAccountDao.findById(1);
+        account.setVerified(true);
+        flagAccountDao.update(account);
+        flushAndClear();
+
+        assertEquals(stored(true), storedFlags(1));
+    }
+
+    @Test
+    void anUnknownStoredValueFailsInsteadOfBeingReadAsNull() {
+        insertFlags(1, "X", stored(true).get(1));
+        flushAndClear();
+
+        RuntimeException thrown = assertThrows(RuntimeException.class, () -> flagAccountDao.findById(1));
+        String messages = "";
+        for (Throwable cause = thrown; cause != null; cause = cause.getCause()) {
+            messages += cause.getMessage() + "\n";
+        }
+        assertTrue(messages.toUpperCase().contains("ACTIVE"), messages);
+        assertTrue(messages.contains("'X'"), messages);
+    }
+
+    @Test
+    void aBooleanInAQueryFilterIsComparedWithTheStoredValue() {
+        // A grid filter on the column: true has to be bound as the stored character to match existing rows.
+        insertFlags(1, stored(true).get(0), stored(true).get(1));
+        insertFlags(2, stored(true).get(0), stored(false).get(1));
+        insertFlags(3, stored(false).get(0), stored(false).get(1));
         flushAndClear();
 
         assertEquals(2, flagAccountDao.count("active = true"));
         assertEquals(1, flagAccountDao.count("verified = true"));
         assertEquals(2, flagAccountDao.count("verified = false"));
+    }
+
+    @Test
+    void aBooleanParameterInHqlIsComparedWithTheStoredValue() {
+        // A literal true in HQL is rendered as the dialect's boolean, not through the column type, as it was in 12.1;
+        // a parameter is bound through it.
+        insertFlags(1, stored(true).get(0), stored(true).get(1));
+        insertFlags(2, stored(false).get(0), stored(false).get(1));
+        flushAndClear();
+
+        Long count = hibernateTemplate.execute(session -> session.createSelectionQuery(
+                "select count(*) from HrdbFlagAccount a where a.active = :active and a.verified = :verified", Long.class)
+            .setParameter("active", true).setParameter("verified", true).getSingleResult());
+        assertEquals(1L, count);
+    }
+
+    private static List<Boolean> flags(HrdbFlagAccount account) {
+        return Arrays.asList(account.getActive(), account.getVerified());
     }
 
     // ---- Table filter: @SQLRestriction("`ACTIVE` = 1") ----

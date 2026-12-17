@@ -9,21 +9,22 @@ package com.wavemaker.runtime.data.support.entity;
 
 import java.io.Serializable;
 
-import org.hibernate.type.TrueFalseConverter;
-import org.hibernate.type.YesNoConverter;
+import org.hibernate.annotations.JdbcType;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import com.wavemaker.runtime.data.types.WMTrueFalseJdbcType;
+import com.wavemaker.runtime.data.types.WMYesNoJdbcType;
+
 /**
- * Shaped like an entity Studio generates (wavemaker-studio-app-db-impl, templates/data/pojo/template.ftl and
- * columnAnnotations.ftl) for a table with an ASSIGNED id, Y/N and T/F boolean columns and a version column. As
- * generated: the JPA mapping, including the {@code @Convert} of a YES_OR_NO or TRUE_OR_FALSE column, is on the
- * getters, and the id has no {@code @GeneratedValue}. {@link HrdbActiveAccount} covers a table filter.
+ * Shaped like a generated data service entity for a table with an ASSIGNED id, YES_OR_NO and TRUE_OR_FALSE boolean
+ * columns and a version column. As generated: the JPA mapping, including the {@code @JdbcType} of a YES_OR_NO or
+ * TRUE_OR_FALSE column, is on the getters, and the id has no {@code @GeneratedValue}. {@link HrdbActiveAccount} covers
+ * a table filter.
  */
 @Entity
 @Table(name = "`HRDB_ACCOUNT`")
@@ -55,7 +56,7 @@ public class HrdbAccount implements Serializable {
     }
 
     @Column(name = "`ACTIVE`", nullable = true, length = 1)
-    @Convert(converter = YesNoConverter.class)
+    @JdbcType(WMYesNoJdbcType.class)
     public Boolean getActive() {
         return this.active;
     }
@@ -65,7 +66,7 @@ public class HrdbAccount implements Serializable {
     }
 
     @Column(name = "`VERIFIED`", nullable = true, length = 1)
-    @Convert(converter = TrueFalseConverter.class)
+    @JdbcType(WMTrueFalseJdbcType.class)
     public Boolean getVerified() {
         return this.verified;
     }

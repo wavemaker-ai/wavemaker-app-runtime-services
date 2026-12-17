@@ -67,8 +67,8 @@ public final class JavaTypeConverters {
             case DOUBLE -> new HibernateBackedJavaTypeConverter(DoubleJavaType.INSTANCE);
             case BIG_DECIMAL -> new HibernateBackedJavaTypeConverter(BigDecimalJavaType.INSTANCE);
             case BOOLEAN -> new BooleanCharacterTypeConverter('Y', 'N');
-            case YES_OR_NO -> new BooleanCharacterTypeConverter('Y', 'N');
-            case TRUE_OR_FALSE -> new BooleanCharacterTypeConverter('T', 'F');
+            case YES_OR_NO -> new BooleanCharacterTypeConverter('Y', 'N', true);
+            case TRUE_OR_FALSE -> new BooleanCharacterTypeConverter('T', 'F', true);
             case CHARACTER -> new HibernateBackedJavaTypeConverter(CharacterJavaType.INSTANCE);
             case STRING, TEXT, CLOB -> new StringTypeConverter();
             case BLOB -> new BlobTypeConverter();

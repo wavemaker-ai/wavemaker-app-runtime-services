@@ -26,6 +26,7 @@ import com.wavemaker.runtime.data.model.JavaType;
 import static java.util.Map.entry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -157,17 +158,26 @@ class JavaTypeConvertersTest {
     }
 
     static Stream<Arguments> booleanFamilyDbValues() {
-        // Each of the three boolean types has its own rule for a character or text value. "true" text is false for
-        // BOOLEAN and YES_OR_NO.
+        // BOOLEAN keeps Hibernate 5's rule: only its true letter is true, so "true" text is false. YES_OR_NO and
+        // TRUE_OR_FALSE are read as entities read them: a first character of 1/Y/T is true and 0/N/F false.
         return Stream.of(
             arguments(JavaType.BOOLEAN, 'Y', true), arguments(JavaType.BOOLEAN, 'T', false),
             arguments(JavaType.BOOLEAN, "true", false), arguments(JavaType.BOOLEAN, 1, true),
             arguments(JavaType.YES_OR_NO, 'Y', true), arguments(JavaType.YES_OR_NO, 'N', false),
-            arguments(JavaType.YES_OR_NO, 'T', false), arguments(JavaType.YES_OR_NO, "true", false),
-            arguments(JavaType.YES_OR_NO, 1, true),
+            arguments(JavaType.YES_OR_NO, 'T', true), arguments(JavaType.YES_OR_NO, "true", true),
+            arguments(JavaType.YES_OR_NO, 1, true), arguments(JavaType.YES_OR_NO, '1', true),
+            arguments(JavaType.YES_OR_NO, "0", false), arguments(JavaType.YES_OR_NO, 'n', false),
             arguments(JavaType.TRUE_OR_FALSE, 'T', true), arguments(JavaType.TRUE_OR_FALSE, 'F', false),
-            arguments(JavaType.TRUE_OR_FALSE, 'Y', false), arguments(JavaType.TRUE_OR_FALSE, "true", true),
+            arguments(JavaType.TRUE_OR_FALSE, 'Y', true), arguments(JavaType.TRUE_OR_FALSE, 'N', false),
+            arguments(JavaType.TRUE_OR_FALSE, "false", false), arguments(JavaType.TRUE_OR_FALSE, '1', true),
             arguments(JavaType.TRUE_OR_FALSE, 1, true));
+    }
+
+    @Test
+    void anUnknownCharacterInAYesNoOrTrueFalseColumnFails() {
+        for (JavaType javaType : List.of(JavaType.YES_OR_NO, JavaType.TRUE_OR_FALSE)) {
+            assertThrows(IllegalArgumentException.class, () -> converter(javaType).fromDbValue('X'), javaType.name());
+        }
     }
 
     @ParameterizedTest(name = "{0} from {1}")
