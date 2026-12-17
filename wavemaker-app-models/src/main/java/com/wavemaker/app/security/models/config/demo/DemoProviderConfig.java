@@ -34,9 +34,8 @@ public class DemoProviderConfig extends AbstractProviderConfig {
 
     public static final String DEMO = "DEMO";
 
-    @Valid
     @NotEmpty
-    private List<DemoUser> users;
+    private List<@Valid DemoUser> users;
 
     @Override
     public String getType() {
