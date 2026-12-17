@@ -105,9 +105,10 @@ public class WMSessionTemplate {
      * transaction the session here is closed without a flush, so the write would be lost without a trace.
      */
     private void checkTransaction() {
-        // the transaction of this template's own factory: JpaTransactionManager binds its holder under the entity manager factory
+        // the transaction of this template's own factory: JpaTransactionManager binds its holder under the entity manager factory.
+        // A read in the transaction of another data service binds a holder too, but its entity manager is in no transaction
         boolean ownTransaction = TransactionSynchronizationManager.getResource(entityManagerFactory) instanceof EntityManagerHolder holder
-            && holder.isSynchronizedWithTransaction();
+            && holder.getEntityManager().isJoinedToTransaction();
         if (!ownTransaction || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
             throw new InvalidDataAccessApiUsageException(
                 "Write operations are not allowed without a read-write transaction: call it in a @Transactional method of the transaction manager of the data service");

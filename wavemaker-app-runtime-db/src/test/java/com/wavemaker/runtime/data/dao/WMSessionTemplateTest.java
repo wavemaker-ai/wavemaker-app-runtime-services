@@ -3,6 +3,7 @@ package com.wavemaker.runtime.data.dao;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.util.Properties;
+import java.util.function.BiConsumer;
 
 import javax.sql.DataSource;
 
@@ -69,15 +70,7 @@ public class WMSessionTemplateTest {
 
     @Test
     public void aWriteThroughTheTemplateOfAnotherFactoryIsRefusedInThisTransaction() {
-        LocalContainerEntityManagerFactoryBean other = new LocalContainerEntityManagerFactoryBean();
-        other.setDataSource(new DriverManagerDataSource("jdbc:hsqldb:mem:othertemplate" + System.nanoTime(), "SA", ""));
-        other.setPackagesToScan("com.wavemaker.runtime.data.regsvc");
-        other.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
-        Properties properties = new Properties();
-        properties.setProperty("hibernate.dialect", "org.hibernate.dialect.HSQLDialect");
-        properties.setProperty("hibernate.hbm2ddl.auto", "create");
-        other.setJpaProperties(properties);
-        other.afterPropertiesSet();
+        LocalContainerEntityManagerFactoryBean other = otherFactory();
         try {
             WMSessionTemplate otherTemplate = new WMSessionTemplate(other.getObject());
             Widget widget = new Widget();
@@ -88,6 +81,53 @@ public class WMSessionTemplateTest {
         } finally {
             other.destroy();
         }
+    }
+
+    @Test
+    public void aDeleteAfterAReadThroughTheTemplateOfAnotherFactoryIsRefusedInThisTransaction() {
+        assertAWriteAfterAReadThroughAnotherFactoryIsRefused(WMSessionTemplate::delete);
+    }
+
+    @Test
+    public void aSaveAfterAReadThroughTheTemplateOfAnotherFactoryIsRefusedInThisTransaction() {
+        assertAWriteAfterAReadThroughAnotherFactoryIsRefused((otherTemplate, read) -> {
+            AutoWidget widget = new AutoWidget();
+            widget.setName("new");
+            otherTemplate.save(widget);
+        });
+    }
+
+    /** The read binds a session of the other factory to this transaction, which must not count as a transaction of that factory. */
+    private void assertAWriteAfterAReadThroughAnotherFactoryIsRefused(BiConsumer<WMSessionTemplate, AutoWidget> write) {
+        LocalContainerEntityManagerFactoryBean other = otherFactory();
+        try {
+            WMSessionTemplate otherTemplate = new WMSessionTemplate(other.getObject());
+            new TransactionTemplate(new JpaTransactionManager(other.getObject())).executeWithoutResult(status -> {
+                AutoWidget widget = new AutoWidget();
+                widget.setName("existing");
+                otherTemplate.save(widget);
+            });
+            // no flush after the write: without the guard it would be lost and the call would succeed
+            assertThrows(InvalidDataAccessApiUsageException.class, () -> transaction.executeWithoutResult(status -> {
+                AutoWidget read = otherTemplate.execute(session -> session.createQuery("from AutoWidget", AutoWidget.class).getSingleResult());
+                write.accept(otherTemplate, read);
+            }));
+        } finally {
+            other.destroy();
+        }
+    }
+
+    private static LocalContainerEntityManagerFactoryBean otherFactory() {
+        LocalContainerEntityManagerFactoryBean other = new LocalContainerEntityManagerFactoryBean();
+        other.setDataSource(new DriverManagerDataSource("jdbc:hsqldb:mem:othertemplate" + System.nanoTime(), "SA", ""));
+        other.setPackagesToScan("com.wavemaker.runtime.data.regsvc");
+        other.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+        Properties properties = new Properties();
+        properties.setProperty("hibernate.dialect", "org.hibernate.dialect.HSQLDialect");
+        properties.setProperty("hibernate.hbm2ddl.auto", "create");
+        other.setJpaProperties(properties);
+        other.afterPropertiesSet();
+        return other;
     }
 
     @Test
