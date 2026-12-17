@@ -45,9 +45,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link RuntimeQuery}s with typed parameters (see the section at the end of the class). The native-SQL path lives in
  * {@link WMQueryExecutorImplNativeSqlIntegrationTest}.
  *
- * <p>"hql-param-mismatch-throws": a missing required parameter must throw {@code QueryParameterMismatchException}.
- * That exception class exists in this module but nothing throws it yet - {@code AppRuntimeParameterProvider.getValue}
- * returns {@code null} for a name absent from the params map - so the test is tagged known-bug.
+ * <p>"hql-param-mismatch-throws": a parameter the query uses but absent from the params map must throw
+ * {@code QueryParameterMismatchException} instead of being bound as {@code null}.
  */
 class WMQueryExecutorImplHqlIntegrationTest extends AbstractHibernateIntegrationTest {
 
@@ -157,10 +156,7 @@ class WMQueryExecutorImplHqlIntegrationTest extends AbstractHibernateIntegration
     }
 
     @Test
-    @Tag("known-bug")
     void aParameterMissingFromTheParamsMapIsRejected() {
-        // Known bug (see class javadoc): the query runs with null bound for ":active" and silently matches no rows, so
-        // a caller that forgot the parameter gets an empty page instead of an error.
         newEmployee("Alice", true);
         hibernateTemplate.flush();
 

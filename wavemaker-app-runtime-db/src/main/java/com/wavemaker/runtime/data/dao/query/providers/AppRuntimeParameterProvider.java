@@ -27,6 +27,7 @@ import com.wavemaker.runtime.commons.variable.VariableTypeHelper;
 import com.wavemaker.runtime.data.dao.query.types.ParameterTypeResolver;
 import com.wavemaker.runtime.data.dao.query.types.RuntimeParameterTypeResolver;
 import com.wavemaker.runtime.data.dao.query.types.wmql.WMQLTypeHelper;
+import com.wavemaker.runtime.data.exception.QueryParameterMismatchException;
 import com.wavemaker.runtime.data.filter.WMQueryInfo;
 import com.wavemaker.runtime.data.util.JavaTypeUtils;
 
@@ -65,6 +66,10 @@ public class AppRuntimeParameterProvider implements ParametersProvider {
                 } else {
                     value = variableType.getValue(variableName);
                 }
+            } else if (!parameters.containsKey(name)) {
+                // a parameter the query uses but the caller did not pass would otherwise be bound as null and
+                // silently match no rows; a parameter passed with a null value is still bound as null
+                throw new QueryParameterMismatchException("No value given for the query parameter: " + name);
             }
         }
         return value;
