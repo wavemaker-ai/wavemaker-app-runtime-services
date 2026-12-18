@@ -6,7 +6,7 @@ group ="ai.wavemaker.runtime"
 
 val loggingCapabilityConfiguration = configurations.create("loggingCapabilityConfiguration")
 // Core's runtime classpath plus runtime-db. Core does not depend on runtime-db, so it is added only here, for
-// runtimeLibDependencies and app-runtime-dependencies.txt.
+// runtimeLibDependencies.
 val runtimeDependencies = configurations.create("runtimeDependencies") {
     isCanBeConsumed = false
     extendsFrom(configurations.runtimeClasspath.get())
@@ -88,33 +88,6 @@ dependencies {
 
     //runtime dependencies lib
     runtimeLibDependencies(projects.wavemakerAppRuntimeCore)
-}
-
-tasks {
-    processResources {
-        inputs.files(runtimeDependencies.files)
-        val resourcesDir : File = sourceSets.main.get().output.resourcesDir!!
-        doLast {
-            var content = ""
-            runtimeDependencies.resolvedConfiguration.resolvedArtifacts.forEach {
-                content+=it.moduleVersion.toString()+"\n"
-            }
-            resourcesDir.mkdirs()
-            File(resourcesDir, "app-runtime-dependencies.txt").writeText(content)
-        }
-        // Added these below task dependencies as the processResources depends on those too be finished first
-        // TODO need to remove the generation of app-runtime-dependencies.txt file, need to solve the use case in a better way
-        dependsOn(":wavemaker-commons-util:jar")
-        dependsOn(":wavemaker-app-models:jar")
-        dependsOn(":wavemaker-app-runtime-commons:jar")
-        dependsOn(":wavemaker-app-runtime-prefab:jar")
-        dependsOn(":wavemaker-app-runtime-db:jar")
-        dependsOn(":wavemaker-app-runtime-db-api:jar")
-        dependsOn(":wavemaker-app-runtime-db-core:jar")
-        dependsOn(":wavemaker-app-runtime-rest:jar")
-        dependsOn(":wavemaker-tools-apidocs-core:jar")
-        dependsOn(":wavemaker-app-runtime-connector-api:jar")
-    }
 }
 
 testing {
